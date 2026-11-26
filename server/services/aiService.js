@@ -1,3 +1,68 @@
+/**
+ * Gemini AI Service for CareConnect AI
+ *
+ * Reliability & Safety Architecture:
+ * 1. Explicit JSON Content-Type and serialized JSON request body via standard fetch.
+ * 2. Timeout enforcement using AbortController with 8000ms deadline.
+ * 3. Strict medical safety system instructions explicitly prohibiting diagnoses, prescriptions,
+ *    and unsupported medical conclusions.
+ * 4. Deterministic fallback engine providing predictable, structured responses when the external
+ *    AI API key is absent, network fails, or the request times out.
+ * 5. Transparent output metadata: every response explicitly identifies its origin via `source`
+ *    ('gemini_api' vs. 'deterministic_fallback' / 'healthcare_navigation_engine') and `isFallback`
+ *    flag so clients never confuse deterministic mock fallback with live Gemini AI output.
+ */
+
+/**
+ * Helper to clean Markdown code fences (e.g. ```json ... ```) and extract valid JSON string.
+ * LLMs frequently wrap JSON output in Markdown backticks.
+ */
+export const extractCleanJson = (rawText) => {
+  if (!rawText || typeof rawText !== 'string') return null;
+  // Strip ```json and ``` code block wrappers if present
+  let clean = rawText.replace(/```(?:json)?/gi, '').replace(/```/g, '').trim();
+  const firstBrace = clean.indexOf('{');
+  const lastBrace = clean.lastIndexOf('}');
+  if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
+    clean = clean.substring(firstBrace, lastBrace + 1);
+    try {
+      return JSON.parse(clean);
+    } catch {
+      return null;
+    }
+  }
+  return null;
+};
+
+/**
+ * Validates that the parsed object contains the expected schema fields for document summaries.
+ */
+const isValidDocumentSummary = (data) => {
+  return (
+    data &&
+    typeof data === 'object' &&
+    typeof data.overview === 'string' &&
+    Array.isArray(data.keyInfo) &&
+    Array.isArray(data.importantValues) &&
+    Array.isArray(data.termsExplained) &&
+    Array.isArray(data.questionsToDiscuss)
+  );
+};
+
+/**
+ * Validates that the parsed object contains the expected schema fields for appointment questions.
+ */
+const isValidAppointmentPrep = (data) => {
+  return (
+    data &&
+    typeof data === 'object' &&
+    Array.isArray(data.questionsToAsk) &&
+    Array.isArray(data.infoToBring) &&
+    Array.isArray(data.topicsToDiscuss) &&
+    Array.isArray(data.relevantDocuments)
+  );
+};
+
 export const summarizeDocument = async ({ name, type, description, contentSnippet }) => {
   const apiKey = process.env.AI_API_KEY;
   const docName = name ? name.trim() : 'Medical Record';
@@ -10,14 +75,22 @@ export const summarizeDocument = async ({ name, type, description, contentSnippe
 
       const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=' + encodeURIComponent(apiKey.trim()), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json'
+        },
         signal: controller.signal,
         body: JSON.stringify({
           contents: [{
             parts: [{
               text: `You are an AI Healthcare Navigation Assistant for CareConnect AI.
-Summarize the following medical document.
-IMPORTANT SAFETY RULE: Do NOT diagnose diseases, prescribe medications, or state medical conclusions. Keep the tone informative, clear, and easy for a patient to understand.
+Summarize the following medical document for a patient.
+
+STRICT MEDICAL SAFETY INSTRUCTIONS:
+- You are an informational assistant, NOT a doctor.
+- You must NOT make any medical diagnosis or identify specific illnesses.
+- You must NOT prescribe medications, alter dosages, or recommend specific pharmaceutical treatments.
+- You must NOT draw unsupported medical conclusions or predict disease prognosis.
+- Provide objective terminology definitions, overview, and questions the patient should discuss with their qualified physician.
 
 Document Name: ${docName}
 Document Type: ${docType}
@@ -36,21 +109,16 @@ overview (string), keyInfo (array of strings), importantValues (array of strings
       if (response.ok) {
         const data = await response.json();
         const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (rawText) {
-          const jsonMatch = rawText.match(/\{[\s\S]*\}/);
-          if (jsonMatch) {
-            try {
-              const parsed = JSON.parse(jsonMatch[0]);
-              return {
-                ...parsed,
-                source: 'gemini_api',
-                isFallback: false,
-                disclaimer: 'AI-generated summaries are for informational purposes only and should not be considered medical advice, diagnosis, or treatment.'
-              };
-            } catch (parseErr) {
-              console.warn('AI API JSON parse warning, falling back to smart engine:', parseErr.message);
-            }
-          }
+        const parsed = extractCleanJson(rawText);
+        if (parsed && isValidDocumentSummary(parsed)) {
+          return {
+            ...parsed,
+            source: 'gemini_api',
+            isFallback: false,
+            disclaimer: 'AI-generated summaries are for informational purposes only and should not be considered medical advice, diagnosis, or treatment.'
+          };
+        } else {
+          console.warn('Gemini response failed JSON parsing or schema validation. Falling back to deterministic engine.');
         }
       } else {
         console.warn(`Gemini API returned unsuccessful status ${response.status}. Falling back to deterministic engine.`);
@@ -64,7 +132,7 @@ overview (string), keyInfo (array of strings), importantValues (array of strings
     }
   }
 
-  // Deterministic Fallback Engine
+  // Deterministic Fallback Engine (Transparently marked as fallback)
   const fallback = generateMockDocumentSummary(docName, docType, description, contentSnippet);
   return {
     ...fallback,
@@ -86,19 +154,26 @@ export const generateAppointmentQuestions = async ({ providerName, specialty, re
 
       const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=' + encodeURIComponent(apiKey.trim()), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json'
+        },
         signal: controller.signal,
         body: JSON.stringify({
           contents: [{
             parts: [{
-              text: `You are CareConnect AI Appointment Assistant.
+              text: `You are CareConnect AI Appointment Preparation Assistant.
 Generate appointment preparation recommendations for a patient.
+
+STRICT MEDICAL SAFETY INSTRUCTIONS:
+- You must NOT prescribe medications or suggest medical therapies.
+- You must NOT diagnose or interpret clinical conditions.
+- Focus purely on organizing the patient's concerns, questions to ask the doctor, and what records to bring.
+
 Doctor: ${pName} (${spec})
 Reason: ${rsn}
 Notes: ${notes || 'None'}
 Health Concerns: ${JSON.stringify(healthConcerns || [])}
 
-Do NOT prescribe or diagnose.
 Return JSON with fields: questionsToAsk (array of strings), infoToBring (array of strings), topicsToDiscuss (array of strings), relevantDocuments (array of strings).`
             }]
           }]
@@ -110,20 +185,15 @@ Return JSON with fields: questionsToAsk (array of strings), infoToBring (array o
       if (response.ok) {
         const data = await response.json();
         const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (rawText) {
-          const jsonMatch = rawText.match(/\{[\s\S]*\}/);
-          if (jsonMatch) {
-            try {
-              const parsed = JSON.parse(jsonMatch[0]);
-              return {
-                ...parsed,
-                source: 'gemini_api',
-                isFallback: false
-              };
-            } catch (pErr) {
-              console.warn('JSON parse warning for appointment questions:', pErr.message);
-            }
-          }
+        const parsed = extractCleanJson(rawText);
+        if (parsed && isValidAppointmentPrep(parsed)) {
+          return {
+            ...parsed,
+            source: 'gemini_api',
+            isFallback: false
+          };
+        } else {
+          console.warn('Gemini appointment questions failed JSON parsing or schema validation. Falling back to deterministic engine.');
         }
       } else {
         console.warn(`Gemini API returned unsuccessful status ${response.status} for appointment questions.`);
@@ -137,6 +207,7 @@ Return JSON with fields: questionsToAsk (array of strings), infoToBring (array o
     }
   }
 
+  // Deterministic Fallback Engine (Transparently marked as fallback)
   const fallbackPrep = generateMockAppointmentPrep(pName, spec, rsn, notes, healthConcerns);
   return {
     ...fallbackPrep,

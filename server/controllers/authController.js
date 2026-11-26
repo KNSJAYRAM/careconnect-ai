@@ -2,10 +2,22 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import User from '../models/User.js';
 
+/**
+ * Generate a signed JWT for an authenticated user.
+ *
+ * Security rules:
+ * - In production (NODE_ENV === 'production'), process.env.JWT_SECRET MUST be set.
+ *   If missing, an error is thrown to prevent insecure token signing.
+ * - In non-production environments (development/testing), falls back to a development secret
+ *   only if JWT_SECRET is not provided.
+ * - Only the active secret (JWT_SECRET) is used for signing new tokens.
+ */
 const generateToken = (id) => {
-  return jwt.sign({ id }, process.env.JWT_SECRET || 'careconnect_secret_key', {
-    expiresIn: '30d',
-  });
+  const secret = process.env.JWT_SECRET || (process.env.NODE_ENV !== 'production' ? 'dev_secret_key' : undefined);
+  if (!secret) {
+    throw new Error('JWT_SECRET is not configured in production environment');
+  }
+  return jwt.sign({ id }, secret, { expiresIn: '30d' });
 };
 
 const isValidEmail = (email) => {
@@ -118,7 +130,7 @@ export const loginUser = async (req, res, next) => {
     if (req.app.locals.useMemoryDb) {
       const db = req.app.locals.inMemoryDb;
       const user = db.users.find(u => u.email === cleanEmail || (cleanEmail === 'demo@example.com' && u.email === 'jayram@example.com'));
-      
+
       if (!user) {
         return res.status(401).json({ message: 'Invalid email or password' });
       }

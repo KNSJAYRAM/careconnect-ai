@@ -113,7 +113,7 @@ async function runAudit() {
 
   // PHASE 2: Authentication & Registration Validation
   console.log('\n--- PHASE 2: AUTHENTICATION & VALIDATION ---');
-  
+
   // 1. Invalid email
   const badEmailRes = await request('/api/auth/register', {
     method: 'POST',
@@ -182,7 +182,7 @@ async function runAudit() {
   // 6. JWT verification & CANDIDATE_SECRETS
   const missingTokenRes = await request('/api/auth/me');
   assert(missingTokenRes.status === 401, `Expected 401, got ${missingTokenRes.status}`);
-  
+
   const tamperedTokenRes = await request('/api/auth/me', {
     headers: { authorization: 'Bearer invalid.tampered.token' }
   });

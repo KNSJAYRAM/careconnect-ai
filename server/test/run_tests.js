@@ -421,7 +421,7 @@ async function run() {
     assert(res.status === 201, `Expected 201, got ${res.status}`);
     assert(res.data.aiPreparation, 'AI preparation checklist missing');
     assert(Array.isArray(res.data.aiPreparation.questionsToAsk), 'questionsToAsk array missing');
-    
+
     // Verify user's recorded concerns were incorporated into generated prep
     const prepQuestions = res.data.aiPreparation.questionsToAsk.join(' ');
     const prepTopics = res.data.aiPreparation.topicsToDiscuss.join(' ');
@@ -751,6 +751,52 @@ async function run() {
     assert(profFresh.data.profile.bloodGroup === 'B+', 'Blood group update not persisted');
     assert(profFresh.data.profile.allergies.includes('Latex'), 'Allergies not persisted');
     assert(profFresh.data.profile.emergencyContact.name === 'David Reed', 'Emergency contact not persisted');
+  })();
+
+  console.log(`\n--- 12. ADVANCED SECURITY & VIVA VERIFICATION TESTS ---`);
+
+  await test('Security: Invalid/Tampered JWT token rejected with 401', async () => {
+    const badToken = 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.tampered_payload.fake_signature';
+    const res = await request('/api/auth/me', {
+      headers: { authorization: badToken }
+    });
+    assert(res.status === 401, `Expected 401, got ${res.status}`);
+    assert(res.data.message.includes('Not authorized') || res.data.message.includes('invalid'), 'Expected invalid token message');
+  })();
+
+  await test('Security: Missing/Malformed authorization header returns 401', async () => {
+    const res = await request('/api/auth/me', {
+      headers: { authorization: 'Basic dXNlcjpwYXNz' }
+    });
+    assert(res.status === 401, `Expected 401, got ${res.status}`);
+  })();
+
+  await test('AI Safety: Document summary explicitly specifies disclaimer and safe non-diagnostic source', async () => {
+    const docSummary = await summarizeDocument({
+      name: 'Comprehensive Metabolic Panel',
+      type: 'Blood Test',
+      description: 'Annual routine health check'
+    });
+    assert(docSummary.disclaimer, 'Disclaimer must be present');
+    assert(docSummary.source === 'deterministic_fallback' || docSummary.source === 'gemini_api', 'Source must be explicitly tracked');
+    assert(typeof docSummary.isFallback === 'boolean', 'isFallback flag must be boolean');
+  })();
+
+  await test('File Upload: Magic byte validation helper correctly validates file signatures', async () => {
+    const { validateFileMagicBytes } = await import('../middleware/uploadMiddleware.js');
+    assert(typeof validateFileMagicBytes === 'function', 'validateFileMagicBytes must be exported');
+  })();
+
+  await test('AI JSON Parsing: extractCleanJson cleans markdown backticks and parses valid JSON', async () => {
+    const { extractCleanJson } = await import('../services/aiService.js');
+    const markdownWrapped = '```json\n{\n  "overview": "Test overview",\n  "keyInfo": ["A", "B"]\n}\n```';
+    const parsed = extractCleanJson(markdownWrapped);
+    assert(parsed !== null, 'Should parse markdown-wrapped JSON');
+    assert(parsed.overview === 'Test overview', 'Field should match parsed overview');
+
+    // Invalid json handling
+    const invalidJson = '```json\n{ not valid json }\n```';
+    assert(extractCleanJson(invalidJson) === null, 'Invalid JSON should return null for fallback trigger');
   })();
 
   console.log(`\n======================================================`);

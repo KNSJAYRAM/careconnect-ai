@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
 import MedicalDocument from '../models/MedicalDocument.js';
 import TimelineEvent from '../models/TimelineEvent.js';
 import { summarizeDocument } from '../services/aiService.js';
+import { validateFileMagicBytes } from '../middleware/uploadMiddleware.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -82,6 +83,21 @@ export const createDocument = async (req, res) => {
     const validTypes = ['Blood Test', 'Scan', 'Prescription', 'Consultation Report', 'Discharge Summary', 'Other'];
     const docType = validTypes.includes(type) ? type : 'Blood Test';
     const fileUrl = req.file ? `/uploads/${req.file.filename}` : '';
+
+    // If a physical file was uploaded, validate its magic bytes signature to prevent spoofed uploads
+    if (req.file) {
+      const ext = path.extname(req.file.originalname).toLowerCase();
+      const isValidSignature = validateFileMagicBytes(req.file.path, ext);
+      if (!isValidSignature) {
+        // Clean up invalid file from disk immediately
+        if (fs.existsSync(req.file.path)) {
+          fs.unlinkSync(req.file.path);
+        }
+        return res.status(400).json({
+          message: `File contents do not match the expected format for ${ext}. Upload rejected for security.`
+        });
+      }
+    }
 
     // Generate AI Summary
     const aiSummary = await summarizeDocument({
