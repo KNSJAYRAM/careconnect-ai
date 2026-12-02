@@ -10,6 +10,8 @@ const Followups = () => {
   const [error, setError] = useState(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingFollowup, setEditingFollowup] = useState(null);
+  const [statusFilter, setStatusFilter] = useState('All');
+  const [sortOrder, setSortOrder] = useState('asc');
   const { addToast } = useToast();
 
   const [form, setForm] = useState({
@@ -22,7 +24,11 @@ const Followups = () => {
   const fetchFollowups = useCallback(async () => {
     setError(null);
     try {
-      const res = await api.get('/followups');
+      const params = new URLSearchParams();
+      if (statusFilter !== 'All') params.set('status', statusFilter);
+      params.set('sortBy', 'dueDate');
+      params.set('order', sortOrder);
+      const res = await api.get(`/followups?${params.toString()}`);
       setFollowups(res.data);
       setError(null);
     } catch (err) {
@@ -34,7 +40,7 @@ const Followups = () => {
     } finally {
       setLoading(false);
     }
-  }, [addToast]);
+  }, [addToast, statusFilter, sortOrder]);
 
   useEffect(() => {
     fetchFollowups();
@@ -138,6 +144,32 @@ const Followups = () => {
         <button className="btn btn-primary" onClick={openAddModal}>
           <PlusCircle size={16} /> Create Task
         </button>
+      </div>
+
+      {/* Filter & Ordering Controls */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', alignItems: 'center', marginBottom: '1.5rem' }}>
+        <select
+          className="form-select"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          aria-label="Filter by status"
+          style={{ width: 'auto', minWidth: '170px' }}
+        >
+          <option value="All">All Statuses</option>
+          <option value="Pending">Pending</option>
+          <option value="Overdue">Overdue</option>
+          <option value="Completed">Completed</option>
+        </select>
+        <select
+          className="form-select"
+          value={sortOrder}
+          onChange={(e) => setSortOrder(e.target.value)}
+          aria-label="Sort follow-ups"
+          style={{ width: 'auto', minWidth: '185px' }}
+        >
+          <option value="asc">Earliest Due Date</option>
+          <option value="desc">Latest Due Date</option>
+        </select>
       </div>
 
       {/* Error State */}

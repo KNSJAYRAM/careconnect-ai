@@ -1,20 +1,48 @@
 import mongoose from 'mongoose';
 import HealthConcern from '../models/HealthConcern.js';
 import TimelineEvent from '../models/TimelineEvent.js';
+import { runWithTransaction } from '../utils/dbTransaction.js';
+import { escapeRegex } from '../middleware/sanitizeMiddleware.js';
+import { applyFilterSortGroup, buildMongoSort, groupRecordsByField } from '../utils/queryHelpers.js';
+
+const CONCERN_SORT_FIELDS = ['date', 'title', 'severity', 'category', 'createdAt'];
+const CONCERN_GROUP_FIELDS = ['severity', 'category'];
 
 export const getConcerns = async (req, res) => {
   try {
     const userId = req.user._id;
+    const { category, severity, search, sortBy = 'date', order = 'desc', groupBy } = req.query || {};
 
     if (req.app.locals.useMemoryDb) {
       const db = req.app.locals.inMemoryDb;
-      const list = db.concerns
-        .filter(c => String(c.userId) === String(userId))
-        .sort((a, b) => new Date(b.date) - new Date(a.date));
-      return res.json(list);
+      const userItems = db.concerns.filter(c => String(c.userId) === String(userId));
+      const result = applyFilterSortGroup(userItems, {
+        filters: { category, severity },
+        search,
+        searchFields: ['title', 'description', 'category', 'notes'],
+        sortBy,
+        order,
+        allowedSortFields: CONCERN_SORT_FIELDS,
+        groupBy: CONCERN_GROUP_FIELDS.includes(groupBy) ? groupBy : ''
+      });
+      return res.json(result);
     }
 
-    const concerns = await HealthConcern.find({ userId }).sort({ date: -1 });
+    const query = { userId };
+    if (category && category !== 'All') query.category = String(category);
+    if (severity && severity !== 'All') query.severity = String(severity);
+    if (search && String(search).trim()) {
+      const regex = new RegExp(escapeRegex(String(search).trim()), 'i');
+      query.$or = [{ title: regex }, { description: regex }, { category: regex }];
+    }
+
+    const sortObj = buildMongoSort(sortBy, order, CONCERN_SORT_FIELDS, { date: -1 });
+    const concerns = await HealthConcern.find(query).sort(sortObj);
+
+    if (groupBy && CONCERN_GROUP_FIELDS.includes(groupBy)) {
+      return res.json(groupRecordsByField(concerns, groupBy));
+    }
+
     res.json(concerns);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -62,23 +90,28 @@ export const createConcern = async (req, res) => {
       return res.status(201).json(newConcern);
     }
 
-    const concern = await HealthConcern.create({
-      userId,
-      title: cleanTitle,
-      description: description || '',
-      category: category || 'General',
-      severity: severity || 'Moderate',
-      date: date || Date.now(),
-      notes: notes || ''
-    });
+    const concern = await runWithTransaction(false, async (session) => {
+      const opts = session ? { session } : {};
+      const [createdConcern] = await HealthConcern.create([{
+        userId,
+        title: cleanTitle,
+        description: description || '',
+        category: category || 'General',
+        severity: severity || 'Moderate',
+        date: date || Date.now(),
+        notes: notes || ''
+      }], opts);
 
-    await TimelineEvent.create({
-      userId,
-      type: 'concern',
-      title: `Health Concern Added: ${cleanTitle}`,
-      description: description || 'New health concern recorded.',
-      date: concern.date,
-      relatedId: concern._id.toString()
+      await TimelineEvent.create([{
+        userId,
+        type: 'concern',
+        title: `Health Concern Added: ${cleanTitle}`,
+        description: description || 'New health concern recorded.',
+        date: createdConcern.date,
+        relatedId: createdConcern._id.toString()
+      }], opts);
+
+      return createdConcern;
     });
 
     res.status(201).json(concern);
@@ -163,10 +196,17 @@ export const deleteConcern = async (req, res) => {
       return res.status(400).json({ message: 'Invalid concern ID format' });
     }
 
-    const concern = await HealthConcern.findOneAndDelete({ _id: id, userId });
+    const concern = await runWithTransaction(false, async (session) => {
+      const opts = session ? { session } : {};
+      const deleted = await HealthConcern.findOneAndDelete({ _id: id, userId }, opts);
+      if (!deleted) return null;
+
+      await TimelineEvent.deleteMany({ relatedId: id, userId }, opts);
+      return deleted;
+    });
+
     if (!concern) return res.status(404).json({ message: 'Concern not found' });
 
-    await TimelineEvent.deleteMany({ relatedId: id, userId });
     res.json({ message: 'Concern removed successfully' });
   } catch (error) {
     res.status(500).json({ message: error.message });

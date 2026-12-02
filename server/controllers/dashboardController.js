@@ -39,6 +39,16 @@ export const getDashboardSummary = async (req, res) => {
       const nextAppointment = userAppointments.find(a => a.status === 'Upcoming') || null;
       const pendingFollowupsCount = userFollowups.filter(f => f.status === 'Pending' || f.status === 'Overdue').length;
 
+      // Aggregate analytics breakdown (mirrors MongoDB $group pipeline in memory mode)
+      const countBy = (arr, field, defaultVal) => {
+        const map = {};
+        for (const item of arr) {
+          const k = item[field] || defaultVal;
+          map[k] = (map[k] || 0) + 1;
+        }
+        return Object.entries(map).map(([_id, count]) => ({ _id, count })).sort((a, b) => b.count - a.count);
+      };
+
       return res.json({
         userName: req.user.name || 'User',
         upcomingAppointment: nextAppointment,
@@ -47,7 +57,12 @@ export const getDashboardSummary = async (req, res) => {
         totalHealthEvents: userTimeline.length,
         totalConcerns: userConcerns.length,
         recentDocuments: userDocs.slice(0, 3),
-        recentActivity: userTimeline.slice(0, 5)
+        recentActivity: userTimeline.slice(0, 5),
+        analytics: {
+          concernsBySeverity: countBy(userConcerns, 'severity', 'Moderate'),
+          documentsByType: countBy(userDocs, 'type', 'Other'),
+          followupsByStatus: countBy(userFollowups, 'status', 'Pending')
+        }
       });
     }
 
@@ -56,13 +71,44 @@ export const getDashboardSummary = async (req, res) => {
       return res.status(400).json({ message: 'Invalid user identifier' });
     }
 
-    const upcomingAppointment = await Appointment.findOne({ userId, status: 'Upcoming' }).sort({ date: 1, time: 1 });
-    const totalDocuments = await MedicalDocument.countDocuments({ userId });
-    const pendingFollowups = await FollowUp.countDocuments({ userId, status: { $in: ['Pending', 'Overdue'] } });
-    const totalHealthEvents = await TimelineEvent.countDocuments({ userId });
-    const totalConcerns = await HealthConcern.countDocuments({ userId });
-    const recentDocuments = await MedicalDocument.find({ userId }).sort({ uploadDate: -1 }).limit(3);
-    const recentActivity = await TimelineEvent.find({ userId }).sort({ date: -1 }).limit(5);
+    const userObjectId = new mongoose.Types.ObjectId(userId);
+
+    const [
+      upcomingAppointment,
+      totalDocuments,
+      pendingFollowups,
+      totalHealthEvents,
+      totalConcerns,
+      recentDocuments,
+      recentActivity,
+      concernsBySeverity,
+      documentsByType,
+      followupsByStatus
+    ] = await Promise.all([
+      Appointment.findOne({ userId, status: 'Upcoming' }).sort({ date: 1, time: 1 }),
+      MedicalDocument.countDocuments({ userId }),
+      FollowUp.countDocuments({ userId, status: { $in: ['Pending', 'Overdue'] } }),
+      TimelineEvent.countDocuments({ userId }),
+      HealthConcern.countDocuments({ userId }),
+      MedicalDocument.find({ userId }).sort({ uploadDate: -1 }).limit(3),
+      TimelineEvent.find({ userId }).sort({ date: -1 }).limit(5),
+      // MongoDB Aggregation Pipelines for patient analytics
+      HealthConcern.aggregate([
+        { $match: { userId: userObjectId } },
+        { $group: { _id: '$severity', count: { $sum: 1 } } },
+        { $sort: { count: -1 } }
+      ]),
+      MedicalDocument.aggregate([
+        { $match: { userId: userObjectId } },
+        { $group: { _id: '$type', count: { $sum: 1 } } },
+        { $sort: { count: -1 } }
+      ]),
+      FollowUp.aggregate([
+        { $match: { userId: userObjectId } },
+        { $group: { _id: '$status', count: { $sum: 1 } } },
+        { $sort: { count: -1 } }
+      ])
+    ]);
 
     res.json({
       userName: req.user.name || 'User',
@@ -72,7 +118,12 @@ export const getDashboardSummary = async (req, res) => {
       totalHealthEvents,
       totalConcerns,
       recentDocuments,
-      recentActivity
+      recentActivity,
+      analytics: {
+        concernsBySeverity,
+        documentsByType,
+        followupsByStatus
+      }
     });
   } catch (error) {
     console.error('Error fetching dashboard summary:', error);

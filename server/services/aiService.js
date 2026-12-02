@@ -216,8 +216,140 @@ Return JSON with fields: questionsToAsk (array of strings), infoToBring (array o
   };
 };
 
-export const organizeHealthInformation = async ({ query }) => {
+/**
+ * Gemini Function Calling Tool Declarations for CareConnect Navigation Assistant.
+ * These read-only tools allow the model to retrieve a patient's own organized records
+ * (scoped strictly by the caller to the authenticated userId) when answering questions.
+ */
+export const CARECONNECT_NAVIGATION_TOOLS = [
+  {
+    functionDeclarations: [
+      {
+        name: 'get_upcoming_appointments',
+        description: 'Retrieves the authenticated patient upcoming scheduled doctor appointments.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            limit: { type: 'INTEGER', description: 'Maximum number of appointments to retrieve (default 3)' }
+          }
+        }
+      },
+      {
+        name: 'get_pending_followups',
+        description: 'Retrieves pending or overdue follow-up tasks for the authenticated patient.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            includeCompleted: { type: 'BOOLEAN', description: 'Whether to include completed tasks (default false)' }
+          }
+        }
+      },
+      {
+        name: 'get_health_concerns_summary',
+        description: 'Retrieves logged patient health concerns so the navigation assistant can help organize questions for a consultation.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {}
+        }
+      }
+    ]
+  }
+];
+
+export const organizeHealthInformation = async ({ query, toolHandlers = null }) => {
+  const apiKey = process.env.AI_API_KEY;
   const q = (query || '').toLowerCase().trim();
+  const toolsInvoked = [];
+
+  if (apiKey && typeof apiKey === 'string' && apiKey.trim().length > 0) {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 8000);
+      const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=' + encodeURIComponent(apiKey.trim());
+
+      const conversationContents = [
+        {
+          role: 'user',
+          parts: [{
+            text: `You are CareConnect AI Healthcare Navigation Assistant.
+Help the patient organize their healthcare information and prepare for visits.
+STRICT MEDICAL SAFETY RULES: Do NOT diagnose conditions, prescribe medications, or offer clinical advice.
+If appropriate, you may call the declared tools to inspect the patient's scheduled appointments, pending follow-ups, or logged concerns.
+Finally, respond strictly as JSON with fields: category (string), guidance (string), suggestedSteps (array of strings).
+
+Patient Question: ${query}`
+          }]
+        }
+      ];
+
+      const requestBody = {
+        contents: conversationContents,
+        ...(toolHandlers ? { tools: CARECONNECT_NAVIGATION_TOOLS } : {})
+      };
+
+      let response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify(requestBody)
+      });
+
+      if (response.ok) {
+        let data = await response.json();
+        const firstPart = data.candidates?.[0]?.content?.parts?.[0];
+
+        // Handle Gemini Function Calling turn if model requests a declared CareConnect tool
+        if (firstPart?.functionCall && toolHandlers) {
+          const { name: fnName, args = {} } = firstPart.functionCall;
+          const handler = toolHandlers[fnName];
+          if (typeof handler === 'function') {
+            toolsInvoked.push(fnName);
+            const toolResult = await handler(args);
+
+            conversationContents.push({ role: 'model', parts: [firstPart] });
+            conversationContents.push({
+              role: 'function',
+              parts: [{ functionResponse: { name: fnName, response: { result: toolResult } } }]
+            });
+
+            response = await fetch(endpoint, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              signal: controller.signal,
+              body: JSON.stringify({ contents: conversationContents, tools: CARECONNECT_NAVIGATION_TOOLS })
+            });
+
+            if (response.ok) {
+              data = await response.json();
+            }
+          }
+        }
+
+        clearTimeout(timeoutId);
+        const finalText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+        const parsed = extractCleanJson(finalText);
+        if (parsed && typeof parsed.guidance === 'string' && Array.isArray(parsed.suggestedSteps)) {
+          return {
+            query: query || '',
+            category: parsed.category || 'Healthcare Navigation',
+            guidance: parsed.guidance,
+            suggestedSteps: parsed.suggestedSteps,
+            toolsUsed: toolsInvoked,
+            source: 'gemini_api',
+            isFallback: false,
+            disclaimer: 'CareConnect AI provides informational guidance only. It does not diagnose medical conditions, recommend treatment changes, or replace professional advice from a licensed physician.'
+          };
+        }
+      }
+      clearTimeout(timeoutId);
+    } catch (err) {
+      if (err.name === 'AbortError') {
+        console.warn('Gemini navigation assistant timed out after 8000ms. Falling back to local navigation engine.');
+      } else {
+        console.warn('Gemini navigation assistant error. Falling back to local navigation engine:', err.message);
+      }
+    }
+  }
 
   let category = 'General Navigation';
   let guidance = '';
@@ -262,8 +394,9 @@ export const organizeHealthInformation = async ({ query }) => {
     category,
     guidance,
     suggestedSteps,
+    toolsUsed: toolsInvoked,
     source: 'healthcare_navigation_engine',
-    isFallback: false,
+    isFallback: true,
     disclaimer: 'CareConnect AI provides informational guidance only. It does not diagnose medical conditions, recommend treatment changes, or replace professional advice from a licensed physician.'
   };
 };

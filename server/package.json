@@ -9,6 +9,7 @@
     "dev": "node --watch server.js",
     "seed": "node utils/seed.js",
     "test": "node test/run_tests.js",
+    "test:unit": "node --test test/unit_tests.js",
     "test:models": "node test/test_models.js",
     "test:ai": "node test/test_ai_integration.js",
     "test:e2e": "node test/test_comprehensive_e2e.js"

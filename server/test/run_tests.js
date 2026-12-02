@@ -15,11 +15,13 @@ import aiRoutes from '../routes/aiRoutes.js';
 import notificationsRoutes from '../routes/notificationsRoutes.js';
 import { summarizeDocument, generateAppointmentQuestions } from '../services/aiService.js';
 import { errorHandler } from '../middleware/errorHandler.js';
+import { sanitizeRequest } from '../middleware/sanitizeMiddleware.js';
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+app.use(sanitizeRequest);
 
 // Set in-memory db for testing
 app.locals.useMemoryDb = true;
@@ -797,6 +799,49 @@ async function run() {
     // Invalid json handling
     const invalidJson = '```json\n{ not valid json }\n```';
     assert(extractCleanJson(invalidJson) === null, 'Invalid JSON should return null for fallback trigger');
+  })();
+
+  await test('Input Sanitization: Login rejects MongoDB $ne operator injection payloads safely', async () => {
+    const res = await request('/api/auth/login', {
+      method: 'POST',
+      body: { email: { $ne: '' }, password: 'password123' }
+    });
+    assert(res.status === 400, `Expected 400 after sanitization stripped $ne key, got ${res.status}`);
+  })();
+
+  await test('Query Filtering, Ordering & Grouping: Concerns & Follow-ups endpoints support query params', async () => {
+    const loginRes = await request('/api/auth/login', {
+      method: 'POST',
+      body: { email: 'jayram@example.com', password: 'password123' }
+    });
+    const token = loginRes.data.token;
+
+    const filteredRes = await request('/api/concerns?severity=Moderate&sortBy=date&order=desc', {
+      headers: { authorization: `Bearer ${token}` }
+    });
+    assert(filteredRes.status === 200 && Array.isArray(filteredRes.data), 'Filtered concerns must return array');
+    assert(filteredRes.data.every(c => c.severity === 'Moderate'), 'All returned concerns must match Moderate severity');
+
+    const groupedRes = await request('/api/followups?groupBy=status', {
+      headers: { authorization: `Bearer ${token}` }
+    });
+    assert(groupedRes.status === 200 && groupedRes.data.grouped === true, 'Grouped followups must return grouped payload');
+    assert(groupedRes.data.groups && typeof groupedRes.data.groups === 'object', 'Grouped response must contain groups map');
+  })();
+
+  await test('Dashboard Analytics Aggregation: Returns structured breakdowns by severity, type, and status', async () => {
+    const loginRes = await request('/api/auth/login', {
+      method: 'POST',
+      body: { email: 'jayram@example.com', password: 'password123' }
+    });
+    const dashRes = await request('/api/dashboard', {
+      headers: { authorization: `Bearer ${loginRes.data.token}` }
+    });
+    assert(dashRes.status === 200, 'Dashboard should return 200');
+    assert(dashRes.data.analytics, 'Analytics field must be present');
+    assert(Array.isArray(dashRes.data.analytics.concernsBySeverity), 'concernsBySeverity must be array');
+    assert(Array.isArray(dashRes.data.analytics.documentsByType), 'documentsByType must be array');
+    assert(Array.isArray(dashRes.data.analytics.followupsByStatus), 'followupsByStatus must be array');
   })();
 
   console.log(`\n======================================================`);

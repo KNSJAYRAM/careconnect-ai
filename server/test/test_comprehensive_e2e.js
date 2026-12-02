@@ -188,14 +188,15 @@ async function runAudit() {
   });
   assert(tamperedTokenRes.status === 401, `Expected 401, got ${tamperedTokenRes.status}`);
 
-  // Test token signed with fallback candidate secret
-  const fallbackSecretToken = jwt.sign({ id: user1Id }, 'careconnect_secret_key', { expiresIn: '1d' });
+  // Test token signed with controlled JWT_PREVIOUS_SECRET rotation key
+  process.env.JWT_PREVIOUS_SECRET = 'careconnect_previous_rotation_key';
+  const rotatedSecretToken = jwt.sign({ id: user1Id }, process.env.JWT_PREVIOUS_SECRET, { expiresIn: '1d' });
   const candidateSecretRes = await request('/api/auth/me', {
-    headers: { authorization: `Bearer ${fallbackSecretToken}` }
+    headers: { authorization: `Bearer ${rotatedSecretToken}` }
   });
   assert(candidateSecretRes.status === 200, `Candidate secret validation failed with ${candidateSecretRes.status}`);
   assert(candidateSecretRes.data.name === 'Dr. John Watson');
-  console.log('✓ PASS: JWT verification and CANDIDATE_SECRETS compatibility verified');
+  console.log('✓ PASS: JWT verification and controlled JWT_PREVIOUS_SECRET rotation verified');
 
   // PHASE 3 & 4: Patient Features
   console.log('\n--- PHASE 3 & 4: DASHBOARD & PATIENT FEATURES ---');

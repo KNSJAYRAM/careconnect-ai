@@ -3,6 +3,12 @@ import Appointment from '../models/Appointment.js';
 import HealthConcern from '../models/HealthConcern.js';
 import TimelineEvent from '../models/TimelineEvent.js';
 import { generateAppointmentQuestions } from '../services/aiService.js';
+import { runWithTransaction } from '../utils/dbTransaction.js';
+import { escapeRegex } from '../middleware/sanitizeMiddleware.js';
+import { applyFilterSortGroup, buildMongoSort, groupRecordsByField } from '../utils/queryHelpers.js';
+
+const APPT_SORT_FIELDS = ['date', 'providerName', 'specialty', 'status', 'createdAt'];
+const APPT_GROUP_FIELDS = ['status', 'specialty'];
 
 const safeTimestamp = (dateStr, timeStr = '') => {
   if (!dateStr) return 0;
@@ -14,16 +20,43 @@ const safeTimestamp = (dateStr, timeStr = '') => {
 export const getAppointments = async (req, res) => {
   try {
     const userId = req.user._id;
+    const { status, specialty, search, sortBy, order = 'asc', groupBy } = req.query || {};
 
     if (req.app.locals.useMemoryDb) {
       const db = req.app.locals.inMemoryDb;
-      const list = db.appointments
-        .filter(a => String(a.userId) === String(userId))
-        .sort((a, b) => safeTimestamp(a.date, a.time) - safeTimestamp(b.date, b.time));
-      return res.json(list);
+      let userItems = db.appointments.filter(a => String(a.userId) === String(userId));
+
+      if (!sortBy) {
+        userItems = [...userItems].sort((a, b) => safeTimestamp(a.date, a.time) - safeTimestamp(b.date, b.time));
+      }
+
+      const result = applyFilterSortGroup(userItems, {
+        filters: { status, specialty },
+        search,
+        searchFields: ['providerName', 'specialty', 'reason', 'location'],
+        sortBy: sortBy || '',
+        order,
+        allowedSortFields: APPT_SORT_FIELDS,
+        groupBy: APPT_GROUP_FIELDS.includes(groupBy) ? groupBy : ''
+      });
+      return res.json(result);
     }
 
-    const appointments = await Appointment.find({ userId }).sort({ date: 1, time: 1 });
+    const query = { userId };
+    if (status && status !== 'All') query.status = String(status);
+    if (specialty && specialty !== 'All') query.specialty = String(specialty);
+    if (search && String(search).trim()) {
+      const regex = new RegExp(escapeRegex(String(search).trim()), 'i');
+      query.$or = [{ providerName: regex }, { specialty: regex }, { reason: regex }];
+    }
+
+    const sortObj = buildMongoSort(sortBy, order, APPT_SORT_FIELDS, { date: 1, time: 1 });
+    const appointments = await Appointment.find(query).sort(sortObj);
+
+    if (groupBy && APPT_GROUP_FIELDS.includes(groupBy)) {
+      return res.json(groupRecordsByField(appointments, groupBy));
+    }
+
     res.json(appointments);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -118,26 +151,31 @@ export const createAppointment = async (req, res) => {
       return res.status(201).json(newApt);
     }
 
-    const appointment = await Appointment.create({
-      userId,
-      providerName: providerName.trim(),
-      specialty: specialty || 'General Physician',
-      date,
-      time,
-      location: location || 'Main Clinic',
-      reason: reason || '',
-      notes: notes || '',
-      status: status || 'Upcoming',
-      aiPreparation: aiPrep
-    });
+    const appointment = await runWithTransaction(false, async (session) => {
+      const opts = session ? { session } : {};
+      const [createdAppt] = await Appointment.create([{
+        userId,
+        providerName: providerName.trim(),
+        specialty: specialty || 'General Physician',
+        date,
+        time,
+        location: location || 'Main Clinic',
+        reason: reason || '',
+        notes: notes || '',
+        status: status || 'Upcoming',
+        aiPreparation: aiPrep
+      }], opts);
 
-    await TimelineEvent.create({
-      userId,
-      type: 'appointment',
-      title: `Appointment Scheduled with ${providerName.trim()}`,
-      description: `Date: ${date} at ${time}`,
-      date: new Date(date),
-      relatedId: appointment._id.toString()
+      await TimelineEvent.create([{
+        userId,
+        type: 'appointment',
+        title: `Appointment Scheduled with ${providerName.trim()}`,
+        description: `Date: ${date} at ${time}`,
+        date: new Date(date),
+        relatedId: createdAppt._id.toString()
+      }], opts);
+
+      return createdAppt;
     });
 
     res.status(201).json(appointment);
@@ -215,10 +253,16 @@ export const deleteAppointment = async (req, res) => {
       return res.status(400).json({ message: 'Invalid appointment ID format' });
     }
 
-    const appointment = await Appointment.findOneAndDelete({ _id: id, userId });
+    const appointment = await runWithTransaction(false, async (session) => {
+      const opts = session ? { session } : {};
+      const deleted = await Appointment.findOneAndDelete({ _id: id, userId }, opts);
+      if (!deleted) return null;
+
+      await TimelineEvent.deleteMany({ relatedId: id, userId }, opts);
+      return deleted;
+    });
     if (!appointment) return res.status(404).json({ message: 'Appointment not found' });
 
-    await TimelineEvent.deleteMany({ relatedId: id, userId });
     res.json({ message: 'Appointment deleted successfully' });
   } catch (error) {
     res.status(500).json({ message: error.message });

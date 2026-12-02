@@ -1,10 +1,17 @@
 import mongoose from 'mongoose';
 import FollowUp from '../models/FollowUp.js';
 import TimelineEvent from '../models/TimelineEvent.js';
+import { runWithTransaction } from '../utils/dbTransaction.js';
+import { escapeRegex } from '../middleware/sanitizeMiddleware.js';
+import { applyFilterSortGroup, buildMongoSort, groupRecordsByField } from '../utils/queryHelpers.js';
+
+const FOLLOWUP_SORT_FIELDS = ['dueDate', 'title', 'status', 'createdAt'];
+const FOLLOWUP_GROUP_FIELDS = ['status'];
 
 export const getFollowups = async (req, res) => {
   try {
     const userId = req.user._id;
+    const { status, search, sortBy = 'dueDate', order = 'asc', groupBy } = req.query || {};
 
     if (req.app.locals.useMemoryDb) {
       const db = req.app.locals.inMemoryDb;
@@ -17,10 +24,17 @@ export const getFollowups = async (req, res) => {
         }
       });
 
-      const list = db.followups
-        .filter(f => String(f.userId) === String(userId))
-        .sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate));
-      return res.json(list);
+      const userItems = db.followups.filter(f => String(f.userId) === String(userId));
+      const result = applyFilterSortGroup(userItems, {
+        filters: { status },
+        search,
+        searchFields: ['title', 'description'],
+        sortBy,
+        order,
+        allowedSortFields: FOLLOWUP_SORT_FIELDS,
+        groupBy: FOLLOWUP_GROUP_FIELDS.includes(groupBy) ? groupBy : ''
+      });
+      return res.json(result);
     }
 
     const todayStr = new Date().toISOString().split('T')[0];
@@ -29,7 +43,20 @@ export const getFollowups = async (req, res) => {
       { $set: { status: 'Overdue' } }
     );
 
-    const followups = await FollowUp.find({ userId }).sort({ dueDate: 1 });
+    const query = { userId };
+    if (status && status !== 'All') query.status = String(status);
+    if (search && String(search).trim()) {
+      const regex = new RegExp(escapeRegex(String(search).trim()), 'i');
+      query.$or = [{ title: regex }, { description: regex }];
+    }
+
+    const sortObj = buildMongoSort(sortBy, order, FOLLOWUP_SORT_FIELDS, { dueDate: 1 });
+    const followups = await FollowUp.find(query).sort(sortObj);
+
+    if (groupBy && FOLLOWUP_GROUP_FIELDS.includes(groupBy)) {
+      return res.json(groupRecordsByField(followups, groupBy));
+    }
+
     res.json(followups);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -80,22 +107,27 @@ export const createFollowup = async (req, res) => {
       return res.status(201).json(newFollowup);
     }
 
-    const followup = await FollowUp.create({
-      userId,
-      appointmentId: validApptId,
-      title: cleanTitle,
-      description: description || '',
-      dueDate,
-      status: initialStatus
-    });
+    const followup = await runWithTransaction(false, async (session) => {
+      const opts = session ? { session } : {};
+      const [createdFollowup] = await FollowUp.create([{
+        userId,
+        appointmentId: validApptId,
+        title: cleanTitle,
+        description: description || '',
+        dueDate,
+        status: initialStatus
+      }], opts);
 
-    await TimelineEvent.create({
-      userId,
-      type: 'followup',
-      title: `Follow-up Task Created: ${cleanTitle}`,
-      description: `Due Date: ${dueDate}`,
-      date: new Date(dueDate),
-      relatedId: followup._id.toString()
+      await TimelineEvent.create([{
+        userId,
+        type: 'followup',
+        title: `Follow-up Task Created: ${cleanTitle}`,
+        description: `Due Date: ${dueDate}`,
+        date: new Date(dueDate),
+        relatedId: createdFollowup._id.toString()
+      }], opts);
+
+      return createdFollowup;
     });
 
     res.status(201).json(followup);
@@ -165,10 +197,16 @@ export const deleteFollowup = async (req, res) => {
       return res.status(400).json({ message: 'Invalid follow-up ID format' });
     }
 
-    const followup = await FollowUp.findOneAndDelete({ _id: id, userId });
+    const followup = await runWithTransaction(false, async (session) => {
+      const opts = session ? { session } : {};
+      const deleted = await FollowUp.findOneAndDelete({ _id: id, userId }, opts);
+      if (!deleted) return null;
+
+      await TimelineEvent.deleteMany({ relatedId: id, userId }, opts);
+      return deleted;
+    });
     if (!followup) return res.status(404).json({ message: 'Follow-up not found' });
 
-    await TimelineEvent.deleteMany({ relatedId: id, userId });
     res.json({ message: 'Follow-up removed successfully' });
   } catch (error) {
     res.status(500).json({ message: error.message });

@@ -121,7 +121,7 @@ export const loginUser = async (req, res, next) => {
   try {
     const { email, password } = req.body;
 
-    if (!email || !password) {
+    if (!email || typeof email !== 'string' || !email.trim() || !password || typeof password !== 'string') {
       return res.status(400).json({ message: 'Please provide email and password' });
     }
 
@@ -191,7 +191,7 @@ export const changePassword = async (req, res, next) => {
     const userId = req.user._id;
     const { currentPassword, newPassword } = req.body;
 
-    if (!currentPassword || !newPassword) {
+    if (!currentPassword || typeof currentPassword !== 'string' || !newPassword || typeof newPassword !== 'string') {
       return res.status(400).json({ message: 'Current password and new password are required' });
     }
 

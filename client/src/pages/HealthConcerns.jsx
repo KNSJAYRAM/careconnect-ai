@@ -11,6 +11,8 @@ const HealthConcerns = () => {
   const [error, setError] = useState(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingConcern, setEditingConcern] = useState(null);
+  const [severityFilter, setSeverityFilter] = useState('All');
+  const [sortOrder, setSortOrder] = useState('desc');
   const { addToast } = useToast();
   const navigate = useNavigate();
 
@@ -26,7 +28,11 @@ const HealthConcerns = () => {
   const fetchConcerns = useCallback(async () => {
     setError(null);
     try {
-      const res = await api.get('/concerns');
+      const params = new URLSearchParams();
+      if (severityFilter !== 'All') params.set('severity', severityFilter);
+      params.set('sortBy', 'date');
+      params.set('order', sortOrder);
+      const res = await api.get(`/concerns?${params.toString()}`);
       setConcerns(res.data);
     } catch (err) {
       console.error(err);
@@ -37,7 +43,7 @@ const HealthConcerns = () => {
     } finally {
       setLoading(false);
     }
-  }, [addToast]);
+  }, [addToast, severityFilter, sortOrder]);
 
   useEffect(() => {
     fetchConcerns();
@@ -149,6 +155,32 @@ const HealthConcerns = () => {
             "Consider discussing persistent, severe, or worsening symptoms with a qualified healthcare professional."
           </div>
         </div>
+      </div>
+
+      {/* Filter & Ordering Controls */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', alignItems: 'center', marginBottom: '1.5rem' }}>
+        <select
+          className="form-select"
+          value={severityFilter}
+          onChange={(e) => setSeverityFilter(e.target.value)}
+          aria-label="Filter by severity"
+          style={{ width: 'auto', minWidth: '170px' }}
+        >
+          <option value="All">All Severities</option>
+          <option value="Low">Low Severity</option>
+          <option value="Moderate">Moderate Severity</option>
+          <option value="Severe">Severe</option>
+        </select>
+        <select
+          className="form-select"
+          value={sortOrder}
+          onChange={(e) => setSortOrder(e.target.value)}
+          aria-label="Sort concerns"
+          style={{ width: 'auto', minWidth: '170px' }}
+        >
+          <option value="desc">Newest First</option>
+          <option value="asc">Oldest First</option>
+        </select>
       </div>
 
       {error && (

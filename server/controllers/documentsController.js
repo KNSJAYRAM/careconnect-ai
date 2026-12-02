@@ -6,6 +6,12 @@ import MedicalDocument from '../models/MedicalDocument.js';
 import TimelineEvent from '../models/TimelineEvent.js';
 import { summarizeDocument } from '../services/aiService.js';
 import { validateFileMagicBytes } from '../middleware/uploadMiddleware.js';
+import { runWithTransaction } from '../utils/dbTransaction.js';
+import { escapeRegex } from '../middleware/sanitizeMiddleware.js';
+import { applyFilterSortGroup, buildMongoSort, groupRecordsByField } from '../utils/queryHelpers.js';
+
+const DOC_SORT_FIELDS = ['uploadDate', 'name', 'type', 'createdAt'];
+const DOC_GROUP_FIELDS = ['type'];
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -27,16 +33,37 @@ const removeFileIfExists = (fileUrl) => {
 export const getDocuments = async (req, res) => {
   try {
     const userId = req.user._id;
+    const { type, search, sortBy = 'uploadDate', order = 'desc', groupBy } = req.query || {};
 
     if (req.app.locals.useMemoryDb) {
       const db = req.app.locals.inMemoryDb;
-      const list = db.documents
-        .filter(d => String(d.userId) === String(userId))
-        .sort((a, b) => new Date(b.uploadDate) - new Date(a.uploadDate));
-      return res.json(list);
+      const userItems = db.documents.filter(d => String(d.userId) === String(userId));
+      const result = applyFilterSortGroup(userItems, {
+        filters: { type },
+        search,
+        searchFields: ['name', 'description', 'type'],
+        sortBy,
+        order,
+        allowedSortFields: DOC_SORT_FIELDS,
+        groupBy: DOC_GROUP_FIELDS.includes(groupBy) ? groupBy : ''
+      });
+      return res.json(result);
     }
 
-    const docs = await MedicalDocument.find({ userId }).sort({ uploadDate: -1 });
+    const query = { userId };
+    if (type && type !== 'All') query.type = String(type);
+    if (search && String(search).trim()) {
+      const regex = new RegExp(escapeRegex(String(search).trim()), 'i');
+      query.$or = [{ name: regex }, { description: regex }, { type: regex }];
+    }
+
+    const sortObj = buildMongoSort(sortBy, order, DOC_SORT_FIELDS, { uploadDate: -1 });
+    const docs = await MedicalDocument.find(query).sort(sortObj);
+
+    if (groupBy && DOC_GROUP_FIELDS.includes(groupBy)) {
+      return res.json(groupRecordsByField(docs, groupBy));
+    }
+
     res.json(docs);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -138,24 +165,29 @@ export const createDocument = async (req, res) => {
       return res.status(201).json(newDoc);
     }
 
-    const doc = await MedicalDocument.create({
-      userId,
-      name,
-      type: docType,
-      fileUrl: fileUrl || '/uploads/sample_report.pdf',
-      uploadDate: uploadDate ? new Date(uploadDate) : new Date(),
-      description: description || '',
-      contentSnippet: contentSnippet || '',
-      summary: aiSummary
-    });
+    const doc = await runWithTransaction(false, async (session) => {
+      const opts = session ? { session } : {};
+      const [createdDoc] = await MedicalDocument.create([{
+        userId,
+        name,
+        type: docType,
+        fileUrl: fileUrl || '/uploads/sample_report.pdf',
+        uploadDate: uploadDate ? new Date(uploadDate) : new Date(),
+        description: description || '',
+        contentSnippet: contentSnippet || '',
+        summary: aiSummary
+      }], opts);
 
-    await TimelineEvent.create({
-      userId,
-      type: 'document',
-      title: `Medical Document Uploaded: ${name}`,
-      description: `Category: ${docType}`,
-      date: doc.uploadDate,
-      relatedId: doc._id.toString()
+      await TimelineEvent.create([{
+        userId,
+        type: 'document',
+        title: `Medical Document Uploaded: ${name}`,
+        description: `Category: ${docType}`,
+        date: createdDoc.uploadDate,
+        relatedId: createdDoc._id.toString()
+      }], opts);
+
+      return createdDoc;
     });
 
     res.status(201).json(doc);
@@ -185,11 +217,17 @@ export const deleteDocument = async (req, res) => {
       return res.status(400).json({ message: 'Invalid document ID format' });
     }
 
-    const doc = await MedicalDocument.findOneAndDelete({ _id: id, userId });
+    const doc = await runWithTransaction(false, async (session) => {
+      const opts = session ? { session } : {};
+      const deleted = await MedicalDocument.findOneAndDelete({ _id: id, userId }, opts);
+      if (!deleted) return null;
+
+      await TimelineEvent.deleteMany({ relatedId: id, userId }, opts);
+      return deleted;
+    });
     if (!doc) return res.status(404).json({ message: 'Document not found' });
 
     removeFileIfExists(doc.fileUrl);
-    await TimelineEvent.deleteMany({ relatedId: id, userId });
 
     res.json({ message: 'Document removed successfully' });
   } catch (error) {
