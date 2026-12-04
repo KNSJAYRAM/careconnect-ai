@@ -6,7 +6,7 @@ const appointmentSchema = new mongoose.Schema({
   specialty: { type: String, default: 'General Physician' },
   date: { type: String, required: true }, // Format: YYYY-MM-DD
   time: { type: String, required: true }, // Format: HH:MM AM/PM
-  location: { type: String, default: 'Main Clinic' },
+  location: { type: String, default: '' },
   reason: { type: String, default: '' },
   notes: { type: String, default: '' },
   status: { 

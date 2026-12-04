@@ -464,6 +464,26 @@ async function run() {
     assert(res.data.message.includes('Reason for consultation is required'), 'Incorrect error message');
   })();
 
+  await test('Appointments: Omitted location does not inject hardcoded demo clinic name', async () => {
+    const res = await request('/api/appointments', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${userAToken}` },
+      body: {
+        providerName: 'Dr. Test Provider',
+        specialty: 'General Physician',
+        date: '2026-12-01',
+        time: '09:00 AM',
+        reason: 'Follow-up check'
+      }
+    });
+    assert(res.status === 201, `Expected 201, got ${res.status}`);
+    assert(res.data.location === '', `Expected empty location, got "${res.data.location}"`);
+    await request(`/api/appointments/${res.data._id}`, {
+      method: 'DELETE',
+      headers: { authorization: `Bearer ${userAToken}` }
+    });
+  })();
+
   await test('Create Appointment with User Concerns incorporated into AI Prep', async () => {
     const res = await request('/api/appointments', {
       method: 'POST',

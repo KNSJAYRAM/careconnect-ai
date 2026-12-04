@@ -19,7 +19,7 @@ export const AuthProvider = ({ children }) => {
 
     const fetchUser = async () => {
       const token = localStorage.getItem('careconnect_token');
-      if (token) {
+      if (token && token !== 'undefined' && token !== 'null') {
         try {
           const res = await api.get('/auth/me');
           if (isMounted) {
@@ -27,12 +27,20 @@ export const AuthProvider = ({ children }) => {
           }
         } catch (err) {
           console.error('Failed to verify token:', err);
-          localStorage.removeItem('careconnect_token');
-          if (isMounted) {
-            setUser(null);
+          // Only clear stored token when the server explicitly rejects it (401/403).
+          // Transient network/timeout/503 errors must not destroy a valid session token.
+          const status = err?.response?.status;
+          if (status === 401 || status === 403) {
+            localStorage.removeItem('careconnect_token');
+            if (isMounted) {
+              setUser(null);
+            }
           }
         }
       } else {
+        if (token) {
+          localStorage.removeItem('careconnect_token');
+        }
         if (isMounted) {
           setUser(null);
         }

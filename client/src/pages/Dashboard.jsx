@@ -427,7 +427,7 @@ const Dashboard = () => {
             <input
               type="text"
               className="form-input"
-              placeholder="e.g., Dr. Sarah Jenkins"
+              placeholder="Enter doctor or provider name"
               value={apptForm.providerName}
               onChange={(e) => setApptForm({ ...apptForm, providerName: e.target.value })}
               required

@@ -19,8 +19,8 @@ const Appointments = () => {
     providerName: '',
     specialty: 'General Physician',
     date: new Date().toISOString().split('T')[0],
-    time: '10:30 AM',
-    location: 'CareConnect Health Center',
+    time: '',
+    location: '',
     reason: '',
     notes: '',
     status: 'Upcoming'
@@ -53,8 +53,8 @@ const Appointments = () => {
       providerName: '',
       specialty: 'General Physician',
       date: new Date().toISOString().split('T')[0],
-      time: '10:30 AM',
-      location: 'CareConnect Health Center',
+      time: '',
+      location: '',
       reason: '',
       notes: '',
       status: 'Upcoming'
@@ -68,8 +68,8 @@ const Appointments = () => {
       providerName: a.providerName || '',
       specialty: a.specialty || 'General Physician',
       date: a.date || new Date().toISOString().split('T')[0],
-      time: a.time || '10:30 AM',
-      location: a.location || 'CareConnect Health Center',
+      time: a.time || '',
+      location: a.location || '',
       reason: a.reason || '',
       notes: a.notes || '',
       status: a.status || 'Upcoming'
@@ -103,8 +103,8 @@ const Appointments = () => {
         providerName: '',
         specialty: 'General Physician',
         date: new Date().toISOString().split('T')[0],
-        time: '10:30 AM',
-        location: 'CareConnect Health Center',
+        time: '',
+        location: '',
         reason: '',
         notes: '',
         status: 'Upcoming'
@@ -244,7 +244,7 @@ const Appointments = () => {
                     <Clock size={15} color="var(--text-subtle)" /> {a.date} at {a.time}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    <MapPin size={15} color="var(--text-subtle)" /> {a.location || 'Main Clinic'}
+                    <MapPin size={15} color="var(--text-subtle)" /> {a.location || 'Location not specified'}
                   </div>
                 </div>
 
@@ -283,7 +283,7 @@ const Appointments = () => {
             <input
               type="text"
               className="form-input"
-              placeholder="e.g., Dr. Sarah Jenkins"
+              placeholder="Enter doctor or provider name"
               value={form.providerName}
               onChange={(e) => setForm({ ...form, providerName: e.target.value })}
               required
@@ -317,7 +317,7 @@ const Appointments = () => {
               <input
                 type="text"
                 className="form-input"
-                placeholder="CareConnect Health Center"
+                placeholder="Enter clinic or hospital location"
                 value={form.location}
                 onChange={(e) => setForm({ ...form, location: e.target.value })}
               />
