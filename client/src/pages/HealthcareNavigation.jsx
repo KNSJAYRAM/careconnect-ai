@@ -103,7 +103,7 @@ const HealthcareNavigation = () => {
       {/* Guidance Output Card */}
       {response && (
         <div className="card card-hover animate-fadeInUp" style={{ borderLeft: '4px solid #0d9488' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1rem', borderBottom: '1px solid var(--border-light)', paddingBottom: '0.75rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1rem', borderBottom: '1px solid var(--border-light)', paddingBottom: '0.75rem' }}>
             <div>
               <span className="badge badge-teal">
                 <Sparkles size={12} /> {response.category}
@@ -112,6 +112,9 @@ const HealthcareNavigation = () => {
                 Informational Guidance
               </h3>
             </div>
+            <span className={`badge ${response.source === 'gemini_api' && response.isFallback === false ? 'badge-completed' : 'badge-pending'}`}>
+              {response.source === 'gemini_api' && response.isFallback === false ? 'Gemini AI Generated' : 'Offline Navigation Engine'}
+            </span>
           </div>
 
           <p style={{ fontSize: '0.95rem', color: 'var(--text-main)', lineHeight: 1.6, marginBottom: '1.25rem' }}>

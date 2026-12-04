@@ -18,9 +18,11 @@ const medicalDocumentSchema = new mongoose.Schema({
     importantValues: [{ type: String }],
     termsExplained: [{ term: String, explanation: String }],
     questionsToDiscuss: [{ type: String }],
-    disclaimer: { 
-      type: String, 
-      default: 'AI-generated summaries are for informational purposes only and should not be considered medical advice, diagnosis, or treatment.' 
+    source: { type: String, default: 'deterministic_fallback' },
+    isFallback: { type: Boolean, default: true },
+    disclaimer: {
+      type: String,
+      default: 'AI-generated summaries are for informational purposes only and should not be considered medical advice, diagnosis, or treatment.'
     }
   },
   createdAt: { type: Date, default: Date.now }

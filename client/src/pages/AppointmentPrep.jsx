@@ -63,10 +63,13 @@ const AppointmentPrep = () => {
         <Link to="/appointments" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', color: 'var(--color-brand-600)', fontWeight: 600, marginBottom: '0.75rem' }}>
           <ArrowLeft size={16} /> Back to Appointments
         </Link>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <h1 style={{ fontSize: '1.75rem', fontWeight: 800 }}>AI Appointment Preparation</h1>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+          <h1 style={{ fontSize: '1.75rem', fontWeight: 800 }}>Appointment Preparation</h1>
           <span className="badge badge-teal">
             <Sparkles size={13} /> Tailored Checklist
+          </span>
+          <span className={`badge ${prep?.source === 'gemini_api' && prep?.isFallback === false ? 'badge-completed' : 'badge-pending'}`}>
+            {prep?.source === 'gemini_api' && prep?.isFallback === false ? 'Gemini AI Generated' : 'Smart Fallback Checklist'}
           </span>
         </div>
       </div>

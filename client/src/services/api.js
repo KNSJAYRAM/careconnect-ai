@@ -17,12 +17,15 @@ const api = axios.create({
   },
 });
 
-// Interceptor to attach JWT token
+// Interceptor to attach JWT token and ensure FormData uses browser-generated multipart boundary
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('careconnect_token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
+    }
+    if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
+      delete config.headers['Content-Type'];
     }
     return config;
   },

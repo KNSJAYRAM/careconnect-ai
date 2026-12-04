@@ -18,7 +18,9 @@ const appointmentSchema = new mongoose.Schema({
     questionsToAsk: [{ type: String }],
     infoToBring: [{ type: String }],
     topicsToDiscuss: [{ type: String }],
-    relevantDocuments: [{ type: String }]
+    relevantDocuments: [{ type: String }],
+    source: { type: String, default: 'deterministic_fallback' },
+    isFallback: { type: Boolean, default: true }
   },
   createdAt: { type: Date, default: Date.now }
 });

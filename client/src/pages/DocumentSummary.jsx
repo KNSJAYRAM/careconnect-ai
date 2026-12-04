@@ -59,9 +59,14 @@ const DocumentSummary = () => {
           <ArrowLeft size={16} /> Back to Medical Documents
         </Link>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-          <h1 style={{ fontSize: '1.75rem', fontWeight: 800 }}>AI Document Summary</h1>
+          <h1 style={{ fontSize: '1.75rem', fontWeight: 800 }}>
+            {summary?.source === 'gemini_api' && summary?.isFallback === false ? 'AI Document Summary' : 'Structured Document Summary'}
+          </h1>
           <span className="badge badge-teal">
             <Sparkles size={13} /> {doc.type}
+          </span>
+          <span className={`badge ${summary?.source === 'gemini_api' && summary?.isFallback === false ? 'badge-completed' : 'badge-pending'}`}>
+            {summary?.source === 'gemini_api' && summary?.isFallback === false ? 'Gemini AI Generated' : 'Smart Fallback Summary'}
           </span>
         </div>
         <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginTop: '0.2rem' }}>
@@ -167,9 +172,23 @@ const DocumentSummary = () => {
 
         {/* Section 6: Original Document / Metadata */}
         <div className="card">
-          <h3 style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: '0.75rem' }}>
-            6. Original Document & Extracted Snippet
-          </h3>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.75rem' }}>
+            <h3 style={{ fontSize: '1.1rem', fontWeight: 700, margin: 0 }}>
+              6. Original Document & Extracted Snippet
+            </h3>
+            {doc.fileUrl && doc.fileUrl.startsWith('/uploads/') && !doc.fileUrl.includes('sample_') && !doc.fileUrl.includes('knee_xray') && (
+              <a
+                href={doc.fileUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                download
+                className="btn btn-secondary btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                <FileText size={14} /> View / Download File
+              </a>
+            )}
+          </div>
           <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '0.75rem' }}>
             {doc.description || 'Uploaded document record.'}
           </p>

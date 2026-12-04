@@ -385,6 +385,64 @@ async function run() {
     assert(Array.isArray(summary.termsExplained), 'Terms explained array missing');
   })();
 
+  await test('Multipart File Upload: Valid PDF accepted (201), invalid .exe & spoofed PDF rejected (400)', async () => {
+    const sendMultipart = (filename, mimeType, fileBuffer, docName) => {
+      return new Promise((resolve) => {
+        const boundary = '----CareConnectBoundary7d12296e';
+        const parts = [
+          Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="name"\r\n\r\n${docName}\r\n`),
+          Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="type"\r\n\r\nBlood Test\r\n`),
+          Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: ${mimeType}\r\n\r\n`),
+          fileBuffer,
+          Buffer.from(`\r\n--${boundary}--\r\n`)
+        ];
+        const payload = Buffer.concat(parts);
+        const req = new http.IncomingMessage();
+        req.method = 'POST';
+        req.url = '/api/documents';
+        req.headers = {
+          authorization: `Bearer ${userAToken}`,
+          'content-type': `multipart/form-data; boundary=${boundary}`,
+          'content-length': payload.length
+        };
+        req.push(payload);
+        req.push(null);
+
+        const res = new http.ServerResponse(req);
+        const chunks = [];
+        res.write = (chunk) => { if (chunk) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)); return true; };
+        res.end = (chunk) => {
+          if (chunk) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+          const bodyStr = Buffer.concat(chunks).toString('utf8');
+          let data = bodyStr;
+          try { data = JSON.parse(bodyStr); } catch { /* keep text */ }
+          resolve({ status: res.statusCode, data });
+        };
+        app.handle(req, res);
+      });
+    };
+
+    // 1. Valid PDF upload
+    const validRes = await sendMultipart('lab_report.pdf', 'application/pdf', Buffer.from('%PDF-1.4\n1 0 obj\n%%EOF'), 'Uploaded PDF Lab Report');
+    assert(validRes.status === 201, `Expected 201 for valid PDF, got ${validRes.status}: ${validRes.data?.message}`);
+    assert(validRes.data.fileUrl && validRes.data.fileUrl.startsWith('/uploads/'), 'Uploaded fileUrl missing');
+
+    // Clean up uploaded test file via DELETE endpoint
+    const delRes = await request(`/api/documents/${validRes.data._id}`, {
+      method: 'DELETE',
+      headers: { authorization: `Bearer ${userAToken}` }
+    });
+    assert(delRes.status === 200, 'Cleanup delete of uploaded test PDF failed');
+
+    // 2. Disallowed extension (.exe)
+    const exeRes = await sendMultipart('malware.exe', 'application/x-msdownload', Buffer.from('MZ\x90\x00'), 'Bad EXE');
+    assert(exeRes.status === 400, `Expected 400 for .exe upload, got ${exeRes.status}`);
+
+    // 3. Spoofed extension (.pdf with executable magic bytes)
+    const spoofRes = await sendMultipart('spoofed.pdf', 'application/pdf', Buffer.from('MZ\x90\x00not_a_pdf'), 'Spoofed PDF');
+    assert(spoofRes.status === 400, `Expected 400 for spoofed PDF magic bytes, got ${spoofRes.status}`);
+  })();
+
   // --- 5. APPOINTMENTS & AI PREPARATION TESTS ---
   console.log(`\n--- 5. APPOINTMENTS & AI PREPARATION TESTS ---`);
   let createdApptId = '';

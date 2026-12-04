@@ -77,6 +77,12 @@ const SearchResults = () => {
             </div>
           ))}
         </div>
+      ) : !query.trim() ? (
+        <div className="card empty-state">
+          <Search size={40} color="var(--text-subtle)" style={{ marginBottom: '1rem' }} />
+          <h3 style={{ fontSize: '1.2rem', marginBottom: '0.5rem' }}>Enter a search term</h3>
+          <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>Use the search bar above to find documents, appointments, concerns, or follow-ups.</p>
+        </div>
       ) : totalCount === 0 ? (
         <div className="card empty-state">
           <Search size={40} color="var(--text-subtle)" style={{ marginBottom: '1rem' }} />
