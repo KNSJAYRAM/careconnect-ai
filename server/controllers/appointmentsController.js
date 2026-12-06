@@ -6,6 +6,7 @@ import { generateAppointmentQuestions } from '../services/aiService.js';
 import { runWithTransaction } from '../utils/dbTransaction.js';
 import { escapeRegex } from '../middleware/sanitizeMiddleware.js';
 import { applyFilterSortGroup, buildMongoSort, groupRecordsByField } from '../utils/queryHelpers.js';
+import { validateFutureAppointment } from '../utils/dateTimeValidation.js';
 
 const APPT_SORT_FIELDS = ['date', 'providerName', 'specialty', 'status', 'createdAt'];
 const APPT_GROUP_FIELDS = ['status', 'specialty'];
@@ -91,10 +92,15 @@ export const getAppointmentById = async (req, res) => {
 export const createAppointment = async (req, res) => {
   try {
     const userId = req.user._id;
-    const { providerName, specialty, date, time, location, reason, notes, status } = req.body;
+    const { providerName, specialty, date, time, location, reason, notes, status, timezone } = req.body;
 
     if (!providerName || !providerName.trim() || !date || !time) {
       return res.status(400).json({ message: 'Provider name, date and time are required' });
+    }
+
+    const futureCheck = validateFutureAppointment(date, time, timezone);
+    if (!futureCheck.valid) {
+      return res.status(400).json({ message: futureCheck.message });
     }
 
     if (!reason || !reason.trim()) {
@@ -188,7 +194,7 @@ export const updateAppointment = async (req, res) => {
   try {
     const userId = req.user._id;
     const { id } = req.params;
-    const { providerName, specialty, date, time, location, reason, notes, status } = req.body;
+    const { providerName, specialty, date, time, location, reason, notes, status, timezone } = req.body;
 
     if (reason !== undefined && (!reason || !reason.trim())) {
       return res.status(400).json({ message: 'Reason for consultation cannot be empty.' });
@@ -198,6 +204,17 @@ export const updateAppointment = async (req, res) => {
       const db = req.app.locals.inMemoryDb;
       const index = db.appointments.findIndex(a => String(a._id) === String(id) && String(a.userId) === String(userId));
       if (index === -1) return res.status(404).json({ message: 'Appointment not found' });
+
+      const existing = db.appointments[index];
+      const scheduleChanged = (date !== undefined && date !== existing.date) || (time !== undefined && time !== existing.time);
+      if (scheduleChanged) {
+        const nextDate = date !== undefined ? date : existing.date;
+        const nextTime = time !== undefined ? time : existing.time;
+        const futureCheck = validateFutureAppointment(nextDate, nextTime, timezone);
+        if (!futureCheck.valid) {
+          return res.status(400).json({ message: futureCheck.message });
+        }
+      }
 
       if (providerName !== undefined) db.appointments[index].providerName = providerName.trim();
       if (specialty !== undefined) db.appointments[index].specialty = specialty;
@@ -217,6 +234,16 @@ export const updateAppointment = async (req, res) => {
 
     const appointment = await Appointment.findOne({ _id: id, userId });
     if (!appointment) return res.status(404).json({ message: 'Appointment not found' });
+
+    const scheduleChanged = (date !== undefined && date !== appointment.date) || (time !== undefined && time !== appointment.time);
+    if (scheduleChanged) {
+      const nextDate = date !== undefined ? date : appointment.date;
+      const nextTime = time !== undefined ? time : appointment.time;
+      const futureCheck = validateFutureAppointment(nextDate, nextTime, timezone);
+      if (!futureCheck.valid) {
+        return res.status(400).json({ message: futureCheck.message });
+      }
+    }
 
     if (providerName !== undefined) appointment.providerName = providerName.trim();
     if (specialty !== undefined) appointment.specialty = specialty;

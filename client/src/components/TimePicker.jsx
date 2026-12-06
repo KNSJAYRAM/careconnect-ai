@@ -1,21 +1,82 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Clock, Check } from 'lucide-react';
-import { HOURS_12, MINUTES_60, PERIODS, parseTimeString, formatTimeParts } from '../utils/timeUtils';
+import {
+  HOURS_12,
+  MINUTES_60,
+  PERIODS,
+  parseTimeString,
+  formatTimeParts,
+  toMinutesSinceMidnight,
+  minutesToTimeParts,
+  getNowInTimeZone,
+  getUserTimeZone
+} from '../utils/timeUtils';
 
 /**
  * Accessible, touch-friendly selectable TimePicker component.
  * - Opens on clicking either the input field or its clock icon.
  * - Lets users pick Hours (01-12), Minutes (00-59), and AM/PM without typing.
+ * - Disables past time slots dynamically when `selectedDate === todayStr`.
  * - Emits formatted "HH:MM AM/PM" strings compatible with the existing backend API.
  */
-const TimePicker = ({ value, onChange, placeholder = 'Select time', id }) => {
+const TimePicker = ({
+  value,
+  onChange,
+  placeholder = 'Select time',
+  id,
+  selectedDate,
+  todayStr: propTodayStr,
+  currentMinutes: propCurrentMinutes
+}) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [liveNow, setLiveNow] = useState(() => getNowInTimeZone(getUserTimeZone()));
   const containerRef = useRef(null);
 
+  // Refresh internal clock every 15s while picker is open so passed slots disable automatically
+  useEffect(() => {
+    if (!isOpen) return;
+    setLiveNow(getNowInTimeZone(getUserTimeZone()));
+    const intervalId = setInterval(() => {
+      setLiveNow(getNowInTimeZone(getUserTimeZone()));
+    }, 15000);
+    return () => clearInterval(intervalId);
+  }, [isOpen]);
+
+  const effectiveTodayStr = propTodayStr || liveNow.dateStr;
+  const effectiveCurrentMinutes = typeof propCurrentMinutes === 'number' ? propCurrentMinutes : liveNow.minutes;
+  const isToday = Boolean(selectedDate && effectiveTodayStr && selectedDate === effectiveTodayStr);
+  const isPastDate = Boolean(selectedDate && effectiveTodayStr && selectedDate < effectiveTodayStr);
+
+  const isSlotDisabled = (hour, minute, period) => {
+    if (isPastDate) return true;
+    if (!isToday) return false;
+    const mins = toMinutesSinceMidnight({ hour, minute, period });
+    return mins === null || mins <= effectiveCurrentMinutes;
+  };
+
+  const isPeriodDisabled = (period) => {
+    if (isPastDate) return true;
+    if (!isToday) return false;
+    // Period is disabled only if all 12*60 slots in that period are <= effectiveCurrentMinutes
+    const maxMinutesInPeriod = period === 'AM' ? 11 * 60 + 59 : 23 * 60 + 59;
+    return maxMinutesInPeriod <= effectiveCurrentMinutes;
+  };
+
+  const isHourDisabled = (hour, period) => {
+    if (isPastDate) return true;
+    if (!isToday) return false;
+    // Hour is disabled if even :59 in that hour/period is <= effectiveCurrentMinutes
+    const maxMins = toMinutesSinceMidnight({ hour, minute: '59', period });
+    return maxMins === null || maxMins <= effectiveCurrentMinutes;
+  };
+
   const parsed = parseTimeString(value);
-  const activeHour = parsed?.hour || '09';
-  const activeMinute = parsed?.minute || '00';
-  const activePeriod = parsed?.period || 'AM';
+  const nextValidToday = effectiveCurrentMinutes < 1439 ? minutesToTimeParts(effectiveCurrentMinutes + 1) : null;
+  const fallbackParts = isToday && nextValidToday ? nextValidToday : { hour: '09', minute: '00', period: 'AM' };
+
+  const activeHour = parsed?.hour || fallbackParts.hour;
+  const activeMinute = parsed?.minute || fallbackParts.minute;
+  const activePeriod = parsed?.period || fallbackParts.period;
 
   // Close popover on outside click or Escape key
   useEffect(() => {
@@ -41,32 +102,69 @@ const TimePicker = ({ value, onChange, placeholder = 'Select time', id }) => {
     };
   }, [isOpen]);
 
+  const findFirstValidMinuteFor = (hour, period) => {
+    return MINUTES_60.find((m) => !isSlotDisabled(hour, m, period)) || null;
+  };
+
+  const findFirstValidHourFor = (period) => {
+    return HOURS_12.find((h) => !isHourDisabled(h, period)) || null;
+  };
+
   const handleSelect = (part, val) => {
-    const next = {
-      hour: part === 'hour' ? val : activeHour,
-      minute: part === 'minute' ? val : activeMinute,
-      period: part === 'period' ? val : activePeriod
-    };
-    onChange(formatTimeParts(next));
+    if (part === 'period') {
+      if (isPeriodDisabled(val)) return;
+      let nextHour = activeHour;
+      let nextMinute = activeMinute;
+      if (isHourDisabled(nextHour, val)) {
+        nextHour = findFirstValidHourFor(val) || nextHour;
+      }
+      if (isSlotDisabled(nextHour, nextMinute, val)) {
+        nextMinute = findFirstValidMinuteFor(nextHour, val) || nextMinute;
+      }
+      if (!isSlotDisabled(nextHour, nextMinute, val)) {
+        onChange(formatTimeParts({ hour: nextHour, minute: nextMinute, period: val }));
+      }
+      return;
+    }
+
+    if (part === 'hour') {
+      if (isHourDisabled(val, activePeriod)) return;
+      let nextMinute = activeMinute;
+      if (isSlotDisabled(val, nextMinute, activePeriod)) {
+        nextMinute = findFirstValidMinuteFor(val, activePeriod) || nextMinute;
+      }
+      if (!isSlotDisabled(val, nextMinute, activePeriod)) {
+        onChange(formatTimeParts({ hour: val, minute: nextMinute, period: activePeriod }));
+      }
+      return;
+    }
+
+    if (part === 'minute') {
+      if (isSlotDisabled(activeHour, val, activePeriod)) return;
+      onChange(formatTimeParts({ hour: activeHour, minute: val, period: activePeriod }));
+    }
   };
 
   const handleToggle = () => {
     setIsOpen((prev) => !prev);
   };
 
-  const columnBtnStyle = (selected) => ({
+  const columnBtnStyle = (selected, disabled) => ({
     width: '100%',
     padding: '0.45rem 0.25rem',
     border: 'none',
     borderRadius: 'var(--radius-sm)',
     backgroundColor: selected ? 'var(--color-brand-600)' : 'transparent',
-    color: selected ? '#ffffff' : 'var(--text-main)',
+    color: disabled ? 'var(--text-subtle)' : selected ? '#ffffff' : 'var(--text-main)',
+    opacity: disabled ? 0.42 : 1,
     fontWeight: selected ? 700 : 500,
     fontSize: '0.85rem',
-    cursor: 'pointer',
+    cursor: disabled ? 'not-allowed' : 'pointer',
     textAlign: 'center',
     transition: 'background-color 0.15s ease, color 0.15s ease'
   });
+
+  const noSlotsToday = isToday && effectiveCurrentMinutes >= 1439;
 
   return (
     <div ref={containerRef} style={{ position: 'relative', width: '100%' }}>
@@ -134,73 +232,91 @@ const TimePicker = ({ value, onChange, placeholder = 'Select time', id }) => {
             animation: 'fadeInScale 0.15s ease-out'
           }}
         >
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr 0.85fr',
-            gap: '0.4rem',
-            marginBottom: '0.65rem'
-          }}>
-            {/* Hours Column */}
-            <div>
-              <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-subtle)', textAlign: 'center', marginBottom: '0.35rem', textTransform: 'uppercase' }}>
-                Hr
-              </div>
-              <div style={{ maxHeight: '165px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.15rem', paddingRight: '2px' }}>
-                {HOURS_12.map((h) => (
-                  <button
-                    key={h}
-                    type="button"
-                    onClick={() => handleSelect('hour', h)}
-                    style={columnBtnStyle(parsed ? activeHour === h : false)}
-                  >
-                    {h}
-                  </button>
-                ))}
-              </div>
+          {noSlotsToday ? (
+            <div style={{ padding: '0.75rem 0.5rem', textAlign: 'center', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+              No remaining time slots today. Please select a future date.
             </div>
+          ) : (
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr 0.85fr',
+              gap: '0.4rem',
+              marginBottom: '0.65rem'
+            }}>
+              {/* Hours Column */}
+              <div>
+                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-subtle)', textAlign: 'center', marginBottom: '0.35rem', textTransform: 'uppercase' }}>
+                  Hr
+                </div>
+                <div style={{ maxHeight: '165px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.15rem', paddingRight: '2px' }}>
+                  {HOURS_12.map((h) => {
+                    const disabled = isHourDisabled(h, activePeriod);
+                    return (
+                      <button
+                        key={h}
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => handleSelect('hour', h)}
+                        style={columnBtnStyle(parsed ? activeHour === h : false, disabled)}
+                      >
+                        {h}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
-            {/* Minutes Column */}
-            <div>
-              <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-subtle)', textAlign: 'center', marginBottom: '0.35rem', textTransform: 'uppercase' }}>
-                Min
+              {/* Minutes Column */}
+              <div>
+                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-subtle)', textAlign: 'center', marginBottom: '0.35rem', textTransform: 'uppercase' }}>
+                  Min
+                </div>
+                <div style={{ maxHeight: '165px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.15rem', paddingRight: '2px' }}>
+                  {MINUTES_60.map((m) => {
+                    const disabled = isSlotDisabled(activeHour, m, activePeriod);
+                    return (
+                      <button
+                        key={m}
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => handleSelect('minute', m)}
+                        style={columnBtnStyle(parsed ? activeMinute === m : false, disabled)}
+                      >
+                        {m}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-              <div style={{ maxHeight: '165px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.15rem', paddingRight: '2px' }}>
-                {MINUTES_60.map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => handleSelect('minute', m)}
-                    style={columnBtnStyle(parsed ? activeMinute === m : false)}
-                  >
-                    {m}
-                  </button>
-                ))}
-              </div>
-            </div>
 
-            {/* AM / PM Column */}
-            <div>
-              <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-subtle)', textAlign: 'center', marginBottom: '0.35rem', textTransform: 'uppercase' }}>
-                Period
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-                {PERIODS.map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => handleSelect('period', p)}
-                    style={{
-                      ...columnBtnStyle(parsed ? activePeriod === p : false),
-                      border: '1px solid var(--border-color)',
-                      padding: '0.55rem 0.25rem'
-                    }}
-                  >
-                    {p}
-                  </button>
-                ))}
+              {/* AM / PM Column */}
+              <div>
+                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-subtle)', textAlign: 'center', marginBottom: '0.35rem', textTransform: 'uppercase' }}>
+                  Period
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+                  {PERIODS.map((p) => {
+                    const disabled = isPeriodDisabled(p);
+                    return (
+                      <button
+                        key={p}
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => handleSelect('period', p)}
+                        style={{
+                          ...columnBtnStyle(parsed ? activePeriod === p : false, disabled),
+                          border: '1px solid var(--border-color)',
+                          padding: '0.55rem 0.25rem'
+                        }}
+                      >
+                        {p}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
-          </div>
+          )}
 
           <div style={{
             display: 'flex',
@@ -216,8 +332,9 @@ const TimePicker = ({ value, onChange, placeholder = 'Select time', id }) => {
             <button
               type="button"
               className="btn btn-primary btn-sm"
+              disabled={noSlotsToday}
               onClick={() => {
-                if (!value) {
+                if (!value && !noSlotsToday) {
                   onChange(formatTimeParts({ hour: activeHour, minute: activeMinute, period: activePeriod }));
                 }
                 setIsOpen(false);

@@ -257,6 +257,8 @@ async function runAudit() {
   const docId = docRes.data._id;
   console.log('✓ PASS: Medical document uploaded with 6-part AI summary');
 
+  const futureDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+
   // Book Appointment with Reason
   const apptFailRes = await request('/api/appointments', {
     method: 'POST',
@@ -264,7 +266,7 @@ async function runAudit() {
     body: {
       providerName: 'Dr. Leonard McCoy',
       specialty: 'Pulmonology',
-      date: '2026-11-25',
+      date: futureDate,
       time: '11:00 AM',
       reason: '   ' // empty whitespace
     }
@@ -277,7 +279,7 @@ async function runAudit() {
     body: {
       providerName: 'Dr. Leonard McCoy',
       specialty: 'Pulmonology',
-      date: '2026-11-25',
+      date: futureDate,
       time: '11:00 AM',
       reason: 'Persistent Nocturnal Wheezing and Cough'
     }

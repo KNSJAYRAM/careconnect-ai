@@ -18,11 +18,21 @@ import { useAuth } from '../context/AuthContext';
 import Modal from '../components/Modal';
 import TimePicker from '../components/TimePicker';
 import { useToast } from '../context/ToastContext';
+import { getUserTimeZone, getNowInTimeZone, isFutureDateTime } from '../utils/timeUtils';
 
 const Dashboard = () => {
   const { user } = useAuth();
   const { addToast } = useToast();
   const navigate = useNavigate();
+  const userTimeZone = getUserTimeZone();
+  const [nowInfo, setNowInfo] = useState(() => getNowInTimeZone(userTimeZone));
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNowInfo(getNowInTimeZone(userTimeZone));
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [userTimeZone]);
 
   const [dashboardData, setDashboardData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -77,12 +87,16 @@ const Dashboard = () => {
       addToast('Provider name, date and time are required', 'error');
       return;
     }
+    if (!isFutureDateTime(apptForm.date, apptForm.time, userTimeZone)) {
+      addToast('Please select a future appointment date and time.', 'error');
+      return;
+    }
     if (!apptForm.reason || !apptForm.reason.trim()) {
       addToast('Reason for consultation is required.', 'error');
       return;
     }
     try {
-      await api.post('/appointments', apptForm);
+      await api.post('/appointments', { ...apptForm, timezone: userTimeZone });
       addToast('Appointment scheduled successfully', 'success');
       setShowAddApptModal(false);
       setApptForm({ providerName: '', specialty: 'General Physician', date: '', time: '', reason: '' });
@@ -450,8 +464,13 @@ const Dashboard = () => {
               <input
                 type="date"
                 className="form-input"
+                min={nowInfo.dateStr}
                 value={apptForm.date}
-                onChange={(e) => setApptForm({ ...apptForm, date: e.target.value })}
+                onChange={(e) => {
+                  const nextDate = e.target.value;
+                  const clearTime = apptForm.time && !isFutureDateTime(nextDate, apptForm.time, userTimeZone);
+                  setApptForm({ ...apptForm, date: nextDate, time: clearTime ? '' : apptForm.time });
+                }}
                 required
               />
             </div>
@@ -462,6 +481,9 @@ const Dashboard = () => {
                 value={apptForm.time}
                 onChange={(selectedTime) => setApptForm({ ...apptForm, time: selectedTime })}
                 placeholder="Select appointment time"
+                selectedDate={apptForm.date}
+                todayStr={nowInfo.dateStr}
+                currentMinutes={nowInfo.minutes}
               />
             </div>
           </div>

@@ -21,6 +21,7 @@ import { extractCleanJson, CARECONNECT_NAVIGATION_TOOLS } from '../services/aiSe
 import { validateFileMagicBytes } from '../middleware/uploadMiddleware.js';
 import { runWithTransaction } from '../utils/dbTransaction.js';
 import { runFollowUpMaintenanceJob } from '../services/schedulerService.js';
+import { validateFutureAppointment, getNowInTimeZone, DEFAULT_TIMEZONE } from '../utils/dateTimeValidation.js';
 
 test('sanitizeValue strips MongoDB operator keys ($ne, $gt) and dotted keys', () => {
   const malicious = {
@@ -143,4 +144,25 @@ test('runFollowUpMaintenanceJob transitions past-due Pending followups to Overdu
   assert.equal(mockApp.locals.inMemoryDb.followups[0].status, 'Overdue');
   assert.equal(mockApp.locals.inMemoryDb.followups[1].status, 'Pending');
   assert.equal(mockApp.locals.inMemoryDb.followups[2].status, 'Completed');
+});
+
+test('validateFutureAppointment enforces Asia/Kolkata future date/time rules', () => {
+  // 2026-12-06T06:00:00Z === 2026-12-06 11:30 AM IST
+  const fixedNow = new Date('2026-12-06T06:00:00Z');
+  const ist = getNowInTimeZone(DEFAULT_TIMEZONE, fixedNow);
+  assert.equal(ist.dateStr, '2026-12-06');
+  assert.equal(ist.minutes, 690);
+
+  const pastDateRes = validateFutureAppointment('2026-12-05', '05:00 PM', 'Asia/Kolkata', fixedNow);
+  assert.equal(pastDateRes.valid, false);
+  assert.equal(pastDateRes.message, 'Please select a future appointment date and time.');
+
+  const pastTimeToday = validateFutureAppointment('2026-12-06', '10:30 AM', 'Asia/Kolkata', fixedNow);
+  assert.equal(pastTimeToday.valid, false);
+
+  const futureTimeToday = validateFutureAppointment('2026-12-06', '02:00 PM', 'Asia/Kolkata', fixedNow);
+  assert.equal(futureTimeToday.valid, true);
+
+  const futureDateAnyTime = validateFutureAppointment('2026-12-07', '08:00 AM', 'Asia/Kolkata', fixedNow);
+  assert.equal(futureDateAnyTime.valid, true);
 });

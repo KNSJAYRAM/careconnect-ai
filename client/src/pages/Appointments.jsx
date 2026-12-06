@@ -5,6 +5,7 @@ import api from '../services/api';
 import Modal from '../components/Modal';
 import TimePicker from '../components/TimePicker';
 import { useToast } from '../context/ToastContext';
+import { getUserTimeZone, getNowInTimeZone, isFutureDateTime } from '../utils/timeUtils';
 
 const Appointments = () => {
   const [appointments, setAppointments] = useState([]);
@@ -15,11 +16,21 @@ const Appointments = () => {
   const [editingAppt, setEditingAppt] = useState(null);
 
   const { addToast } = useToast();
+  const userTimeZone = getUserTimeZone();
+  const [nowInfo, setNowInfo] = useState(() => getNowInTimeZone(userTimeZone));
+
+  // Keep current local date & time synchronized even if page stays open for a long time
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNowInfo(getNowInTimeZone(userTimeZone));
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [userTimeZone]);
 
   const [form, setForm] = useState({
     providerName: '',
     specialty: 'General Physician',
-    date: new Date().toISOString().split('T')[0],
+    date: nowInfo.dateStr,
     time: '',
     location: '',
     reason: '',
@@ -49,11 +60,13 @@ const Appointments = () => {
   }, [fetchAppointments]);
 
   const openAddModal = () => {
+    const freshNow = getNowInTimeZone(userTimeZone);
+    setNowInfo(freshNow);
     setEditingAppt(null);
     setForm({
       providerName: '',
       specialty: 'General Physician',
-      date: new Date().toISOString().split('T')[0],
+      date: freshNow.dateStr,
       time: '',
       location: '',
       reason: '',
@@ -64,11 +77,13 @@ const Appointments = () => {
   };
 
   const openEditModal = (a) => {
+    const freshNow = getNowInTimeZone(userTimeZone);
+    setNowInfo(freshNow);
     setEditingAppt(a);
     setForm({
       providerName: a.providerName || '',
       specialty: a.specialty || 'General Physician',
-      date: a.date || new Date().toISOString().split('T')[0],
+      date: a.date || freshNow.dateStr,
       time: a.time || '',
       location: a.location || '',
       reason: a.reason || '',
@@ -78,10 +93,28 @@ const Appointments = () => {
     setShowAddModal(true);
   };
 
+  const handleDateChange = (nextDate) => {
+    const freshNow = getNowInTimeZone(userTimeZone);
+    setNowInfo(freshNow);
+    setForm((prev) => {
+      const shouldClearTime = prev.time && !isFutureDateTime(nextDate, prev.time, userTimeZone);
+      return {
+        ...prev,
+        date: nextDate,
+        time: shouldClearTime ? '' : prev.time
+      };
+    });
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!form.providerName || !form.providerName.trim() || !form.date || !form.time) {
       addToast('Provider name, date and time are required', 'error');
+      return;
+    }
+
+    if (!isFutureDateTime(form.date, form.time, userTimeZone)) {
+      addToast('Please select a future appointment date and time.', 'error');
       return;
     }
 
@@ -91,11 +124,12 @@ const Appointments = () => {
     }
 
     try {
+      const payload = { ...form, timezone: userTimeZone };
       if (editingAppt) {
-        await api.put(`/appointments/${editingAppt._id}`, form);
+        await api.put(`/appointments/${editingAppt._id}`, payload);
         addToast('Appointment updated', 'success');
       } else {
-        await api.post('/appointments', form);
+        await api.post('/appointments', payload);
         addToast('Appointment scheduled & AI prep generated!', 'success');
       }
       setShowAddModal(false);
@@ -103,7 +137,7 @@ const Appointments = () => {
       setForm({
         providerName: '',
         specialty: 'General Physician',
-        date: new Date().toISOString().split('T')[0],
+        date: getNowInTimeZone(userTimeZone).dateStr,
         time: '',
         location: '',
         reason: '',
@@ -331,8 +365,9 @@ const Appointments = () => {
               <input
                 type="date"
                 className="form-input"
+                min={nowInfo.dateStr}
                 value={form.date}
-                onChange={(e) => setForm({ ...form, date: e.target.value })}
+                onChange={(e) => handleDateChange(e.target.value)}
                 required
               />
             </div>
@@ -344,6 +379,9 @@ const Appointments = () => {
                 value={form.time}
                 onChange={(selectedTime) => setForm({ ...form, time: selectedTime })}
                 placeholder="Select appointment time"
+                selectedDate={form.date}
+                todayStr={nowInfo.dateStr}
+                currentMinutes={nowInfo.minutes}
               />
             </div>
           </div>

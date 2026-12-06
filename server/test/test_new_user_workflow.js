@@ -187,7 +187,7 @@ async function verifyNewUserWorkflow() {
     }, {
       providerName: 'Dr. Katherine Grey',
       specialty: 'Neurology',
-      date: '2026-11-28',
+      date: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
       time: '11:00 AM',
       location: 'University Neurology Clinic',
       reason: 'Migraine consultation & MRI review'

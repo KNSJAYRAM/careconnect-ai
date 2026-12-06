@@ -16,6 +16,12 @@ import notificationsRoutes from '../routes/notificationsRoutes.js';
 import { summarizeDocument, generateAppointmentQuestions } from '../services/aiService.js';
 import { errorHandler } from '../middleware/errorHandler.js';
 import { sanitizeRequest } from '../middleware/sanitizeMiddleware.js';
+import { getNowInTimeZone, DEFAULT_TIMEZONE } from '../utils/dateTimeValidation.js';
+
+const getFutureDateStr = (daysAhead = 7) => {
+  const future = new Date(Date.now() + daysAhead * 24 * 60 * 60 * 1000);
+  return getNowInTimeZone(DEFAULT_TIMEZONE, future).dateStr;
+};
 
 const app = express();
 app.use(cors());
@@ -454,7 +460,7 @@ async function run() {
       body: {
         providerName: 'Dr. Emily Watson',
         specialty: 'Physical Therapist',
-        date: '2026-11-20',
+        date: getFutureDateStr(7),
         time: '03:30 PM',
         location: 'CareConnect Wellness Pavilion',
         reason: '   ' // whitespace only
@@ -464,6 +470,22 @@ async function run() {
     assert(res.data.message.includes('Reason for consultation is required'), 'Incorrect error message');
   })();
 
+  await test('Validation: Past appointment date rejected by backend with 400', async () => {
+    const res = await request('/api/appointments', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${userAToken}` },
+      body: {
+        providerName: 'Dr. Past Test',
+        specialty: 'General Physician',
+        date: '2020-01-01',
+        time: '10:00 AM',
+        reason: 'Historical date check'
+      }
+    });
+    assert(res.status === 400, `Expected 400 for past date, got ${res.status}`);
+    assert(res.data.message.includes('future appointment date and time'), `Unexpected message: ${res.data.message}`);
+  })();
+
   await test('Appointments: Omitted location does not inject hardcoded demo clinic name', async () => {
     const res = await request('/api/appointments', {
       method: 'POST',
@@ -471,7 +493,7 @@ async function run() {
       body: {
         providerName: 'Dr. Test Provider',
         specialty: 'General Physician',
-        date: '2026-12-01',
+        date: getFutureDateStr(10),
         time: '09:00 AM',
         reason: 'Follow-up check'
       }
@@ -491,7 +513,7 @@ async function run() {
       body: {
         providerName: 'Dr. Emily Watson',
         specialty: 'Physical Therapist',
-        date: '2026-11-20',
+        date: getFutureDateStr(7),
         time: '03:30 PM',
         location: 'CareConnect Wellness Pavilion',
         reason: 'Evaluation of Lower Back and Hip Stiffness',
@@ -510,6 +532,33 @@ async function run() {
       'AI preparation did not incorporate user-provided health concerns!'
     );
     createdApptId = res.data._id;
+  })();
+
+  await test('Validation: Past time today rejected (400) & editing date to past rejected (400)', async () => {
+    const istNow = getNowInTimeZone(DEFAULT_TIMEZONE);
+    if (istNow.minutes > 5) {
+      const pastTimeRes = await request('/api/appointments', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${userAToken}` },
+        body: {
+          providerName: 'Dr. Past Time Test',
+          specialty: 'General Physician',
+          date: istNow.dateStr,
+          time: '12:01 AM',
+          timezone: 'Asia/Kolkata',
+          reason: 'Today past time check'
+        }
+      });
+      assert(pastTimeRes.status === 400, `Expected 400 for past time today, got ${pastTimeRes.status}`);
+      assert(pastTimeRes.data.message.includes('future appointment date and time'), 'Incorrect past time error message');
+    }
+
+    const editPastRes = await request(`/api/appointments/${createdApptId}`, {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${userAToken}` },
+      body: { date: '2020-01-01', timezone: 'Asia/Kolkata' }
+    });
+    assert(editPastRes.status === 400, `Expected 400 when editing date to past, got ${editPastRes.status}`);
   })();
 
   await test('Edit Appointment and Toggle Status', async () => {
@@ -791,7 +840,7 @@ async function run() {
       body: {
         providerName: 'Dr. Katherine Grey',
         specialty: 'Neurology',
-        date: '2026-11-28',
+        date: getFutureDateStr(5),
         time: '11:00 AM',
         reason: 'Neurological evaluation for recurring migraines'
       }
