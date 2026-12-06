@@ -71,11 +71,25 @@ export const updateProfile = async (req, res) => {
     if (dob !== undefined) user.dob = dob;
     if (phone !== undefined) user.phone = phone;
 
+    const existingEc = user.profile?.emergencyContact?.toObject
+      ? user.profile.emergencyContact.toObject()
+      : (user.profile?.emergencyContact || {});
+
     user.profile = {
       bloodGroup: bloodGroup !== undefined ? bloodGroup : (user.profile?.bloodGroup || 'Not specified'),
       allergies: allergies !== undefined ? parseList(allergies) : (user.profile?.allergies || []),
       existingConditions: existingConditions !== undefined ? parseList(existingConditions) : (user.profile?.existingConditions || []),
-      emergencyContact: emergencyContact || (user.profile?.emergencyContact || { name: '', phone: '', relation: '' }),
+      emergencyContact: emergencyContact !== undefined
+        ? {
+            name: emergencyContact?.name ?? existingEc.name ?? '',
+            phone: emergencyContact?.phone ?? existingEc.phone ?? '',
+            relation: emergencyContact?.relation ?? existingEc.relation ?? ''
+          }
+        : {
+            name: existingEc.name ?? '',
+            phone: existingEc.phone ?? '',
+            relation: existingEc.relation ?? ''
+          },
       relevantNotes: relevantNotes !== undefined ? relevantNotes : (user.profile?.relevantNotes || '')
     };
 

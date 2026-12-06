@@ -60,40 +60,63 @@ app.use(morgan('dev'));
 // Static folder for uploads
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
-// Synchronous fallback defaults so all routes and health check are immediately available
-app.locals.useMemoryDb = true;
+// Strict MongoDB mode when USE_IN_MEMORY_DB=false: never silently fall back to memory
+const strictMongoMode = process.env.USE_IN_MEMORY_DB === 'false';
+app.locals.useMemoryDb = !strictMongoMode;
+app.locals.dbReady = !strictMongoMode;
+app.locals.dbError = null;
 app.locals.inMemoryDb = inMemoryDb;
 
-// Database Connection with graceful fallback
+// Database Connection
 const connectDB = async () => {
   if (process.env.USE_IN_MEMORY_DB === 'true') {
     console.log('⚡ Using In-Memory Database Mode for out-of-the-box execution.');
     app.locals.useMemoryDb = true;
+    app.locals.dbReady = true;
     app.locals.inMemoryDb = inMemoryDb;
     return;
   }
 
   try {
     const conn = await mongoose.connect(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/careconnect_ai', {
-      serverSelectionTimeoutMS: 2000
+      serverSelectionTimeoutMS: 10000
     });
     console.log(`MongoDB Connected: ${conn.connection.host}`);
     app.locals.useMemoryDb = false;
+    app.locals.dbReady = true;
+    app.locals.dbError = null;
   } catch (error) {
+    if (strictMongoMode) {
+      console.error(`❌ MongoDB Connection Failed (USE_IN_MEMORY_DB=false): ${error.message}`);
+      app.locals.useMemoryDb = false;
+      app.locals.dbReady = false;
+      app.locals.dbError = error.message;
+      process.exit(1);
+    }
     console.warn(`MongoDB Connection Warning (${error.message}). Falling back to In-Memory Database.`);
     app.locals.useMemoryDb = true;
+    app.locals.dbReady = true;
     app.locals.inMemoryDb = inMemoryDb;
   }
 };
 
 // API Health Check
 app.get('/api/health', (req, res) => {
-  res.json({
-    status: 'online',
+  const ready = app.locals.dbReady;
+  res.status(ready ? 200 : 503).json({
+    status: ready ? 'online' : 'unavailable',
     app: 'CareConnect AI Backend',
-    databaseMode: app.locals.useMemoryDb ? 'in-memory-fallback' : 'mongodb',
+    databaseMode: app.locals.useMemoryDb ? 'in-memory-fallback' : (ready ? 'mongodb' : 'disconnected'),
     timestamp: new Date()
   });
+});
+
+// Reject API traffic with 503 if strict MongoDB mode is still connecting or unavailable
+app.use('/api', (req, res, next) => {
+  if (strictMongoMode && !app.locals.dbReady) {
+    return res.status(503).json({ message: 'Database connection is not ready. Please try again shortly.' });
+  }
+  next();
 });
 
 // Mount Routes
@@ -130,11 +153,10 @@ server.on('error', (err) => {
   }
 });
 
-// Connect to MongoDB asynchronously without blocking server startup
-connectDB();
-
-// Start periodic background maintenance scheduler (overdue follow-up checks)
-startScheduledJobs(app);
+// Connect to MongoDB and start periodic background maintenance scheduler once ready
+connectDB().then(() => {
+  startScheduledJobs(app);
+});
 
 // Graceful shutdown
 const gracefulShutdown = (signal) => {
