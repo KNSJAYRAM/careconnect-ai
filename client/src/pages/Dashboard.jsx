@@ -16,6 +16,7 @@ import {
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import Modal from '../components/Modal';
+import TimePicker from '../components/TimePicker';
 import { useToast } from '../context/ToastContext';
 
 const Dashboard = () => {
@@ -455,14 +456,12 @@ const Dashboard = () => {
               />
             </div>
             <div className="form-group">
-              <label className="form-label">Time *</label>
-              <input
-                type="text"
-                className="form-input"
-                placeholder="10:30 AM"
+              <label className="form-label" htmlFor="dashboard-appointment-time">Time *</label>
+              <TimePicker
+                id="dashboard-appointment-time"
                 value={apptForm.time}
-                onChange={(e) => setApptForm({ ...apptForm, time: e.target.value })}
-                required
+                onChange={(selectedTime) => setApptForm({ ...apptForm, time: selectedTime })}
+                placeholder="Select appointment time"
               />
             </div>
           </div>

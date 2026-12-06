@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Calendar, PlusCircle, Trash2, Edit2, Sparkles, MapPin, Clock, CheckCircle2, AlertCircle } from 'lucide-react';
 import api from '../services/api';
 import Modal from '../components/Modal';
+import TimePicker from '../components/TimePicker';
 import { useToast } from '../context/ToastContext';
 
 const Appointments = () => {
@@ -337,14 +338,12 @@ const Appointments = () => {
             </div>
 
             <div className="form-group">
-              <label className="form-label">Appointment Time *</label>
-              <input
-                type="text"
-                className="form-input"
-                placeholder="10:30 AM"
+              <label className="form-label" htmlFor="appointment-time-input">Appointment Time *</label>
+              <TimePicker
+                id="appointment-time-input"
                 value={form.time}
-                onChange={(e) => setForm({ ...form, time: e.target.value })}
-                required
+                onChange={(selectedTime) => setForm({ ...form, time: selectedTime })}
+                placeholder="Select appointment time"
               />
             </div>
           </div>
