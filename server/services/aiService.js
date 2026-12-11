@@ -1,22 +1,7 @@
-/**
- * Gemini AI Service for CareConnect AI
- *
- * Reliability & Safety Architecture:
- * 1. Explicit JSON Content-Type and serialized JSON request body via standard fetch.
- * 2. Timeout enforcement using AbortController with 8000ms deadline.
- * 3. Strict medical safety system instructions explicitly prohibiting diagnoses, prescriptions,
- *    and unsupported medical conclusions.
- * 4. Deterministic fallback engine providing predictable, structured responses when the external
- *    AI API key is absent, network fails, or the request times out.
- * 5. Transparent output metadata: every response explicitly identifies its origin via `source`
- *    ('gemini_api' vs. 'deterministic_fallback' / 'healthcare_navigation_engine') and `isFallback`
- *    flag so clients never confuse deterministic mock fallback with live Gemini AI output.
- */
+// Gemini AI client with 8s AbortController timeout and deterministic fallback.
+// Every response sets `source` and `isFallback` so fallback output is never mislabeled as Gemini.
 
-/**
- * Helper to clean Markdown code fences (e.g. ```json ... ```) and extract valid JSON string.
- * LLMs frequently wrap JSON output in Markdown backticks.
- */
+// Strip ```json markdown fences that LLMs sometimes wrap around JSON responses
 export const extractCleanJson = (rawText) => {
   if (!rawText || typeof rawText !== 'string') return null;
   // Strip ```json and ``` code block wrappers if present
@@ -216,11 +201,7 @@ Return JSON with fields: questionsToAsk (array of strings), infoToBring (array o
   };
 };
 
-/**
- * Gemini Function Calling Tool Declarations for CareConnect Navigation Assistant.
- * These read-only tools allow the model to retrieve a patient's own organized records
- * (scoped strictly by the caller to the authenticated userId) when answering questions.
- */
+// Read-only patient tool declarations for Gemini function calling
 export const CARECONNECT_NAVIGATION_TOOLS = [
   {
     functionDeclarations: [

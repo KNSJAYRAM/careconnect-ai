@@ -8,13 +8,7 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    /**
-     * React Closure & Cleanup Pattern:
-     * `isMounted` is captured by closure inside this effect. Because `fetchUser` is asynchronous,
-     * the component could unmount (e.g. user navigates away or fast page switch) before the network
-     * promise resolves. Guarding state updates (`setUser`, `setLoading`) with `if (isMounted)` prevents
-     * memory leaks and race conditions against unmounted component instances.
-     */
+    // Guard async state updates if the provider unmounts before /auth/me resolves
     let isMounted = true;
 
     const fetchUser = async () => {

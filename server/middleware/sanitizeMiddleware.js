@@ -1,19 +1,6 @@
-/**
- * Input Sanitization & Injection Awareness Middleware
- *
- * Protects Express routes against NoSQL operator injection (e.g., `{"$ne": null}`
- * or keys containing `.` / `$`) and strips unsafe null-byte characters from strings
- * without mutating legitimate passwords or medical descriptions.
- */
-
+// Strips MongoDB operators ($-prefixed keys), dotted keys, and null bytes from request inputs.
 const CONTROL_CHAR_REGEX = /\0/g;
 
-/**
- * Recursively sanitizes an input value:
- * - Removes keys starting with `$` or containing `.` from plain objects.
- * - Strips null bytes from strings.
- * - Preserves arrays, dates, and primitive values safely.
- */
 export const sanitizeValue = (value, { trimStrings = false } = {}) => {
   if (typeof value === 'string') {
     const cleaned = value.replace(CONTROL_CHAR_REGEX, '');

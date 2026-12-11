@@ -12,13 +12,7 @@ import {
   getUserTimeZone
 } from '../utils/timeUtils';
 
-/**
- * Accessible, touch-friendly selectable TimePicker component.
- * - Opens on clicking either the input field or its clock icon.
- * - Lets users pick Hours (01-12), Minutes (00-59), and AM/PM without typing.
- * - Disables past time slots dynamically when `selectedDate === todayStr`.
- * - Emits formatted "HH:MM AM/PM" strings compatible with the existing backend API.
- */
+// Touch-friendly 12-hour time picker emitting "HH:MM AM/PM" strings and disabling past slots for today
 const TimePicker = ({
   value,
   onChange,

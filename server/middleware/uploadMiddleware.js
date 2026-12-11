@@ -27,10 +27,7 @@ const ALLOWED_MIME_TYPES = {
   ]
 };
 
-/**
- * Multer disk storage configuration:
- * Generates collision-resistant, sanitized filenames using timestamp + random hex bytes + sanitized base name.
- */
+// Generate collision-resistant, sanitized filenames on disk
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
     cb(null, uploadDir);
@@ -44,10 +41,7 @@ const storage = multer.diskStorage({
   }
 });
 
-/**
- * File filter:
- * Validates both the file extension and the client-reported MIME type against permitted medical record formats.
- */
+// Verify extension and client-reported MIME type against allowed medical document formats
 const fileFilter = (req, file, cb) => {
   const ext = path.extname(file.originalname).toLowerCase();
   const validMimes = ALLOWED_MIME_TYPES[ext];
@@ -65,10 +59,7 @@ const fileFilter = (req, file, cb) => {
   cb(null, true);
 };
 
-/**
- * File signature (magic bytes) validation helper:
- * Inspects initial bytes of uploaded file to verify true file type where practical.
- */
+// Inspect leading magic bytes to catch spoofed extensions (e.g. renamed executables)
 export const validateFileMagicBytes = (filePath, ext) => {
   try {
     if (!fs.existsSync(filePath)) return true;

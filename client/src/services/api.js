@@ -2,13 +2,7 @@ import axios from 'axios';
 
 const API_BASE_URL = import.meta?.env?.VITE_API_BASE_URL || '/api';
 
-/**
- * CareConnect AI Centralized Axios Instance:
- * - 10-second default request timeout.
- * - Automatic Authorization header injection from localStorage token.
- * - Global 401 interception: cleans up stale tokens and navigates to /login?expired=true.
- * - Standardized helper `getApiErrorMessage` to extract user-friendly error messages from backend responses.
- */
+// Shared Axios instance with JWT injection, 10s timeout, and 401 session cleanup
 const api = axios.create({
   baseURL: API_BASE_URL,
   timeout: 10000,

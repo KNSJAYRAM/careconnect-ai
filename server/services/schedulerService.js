@@ -1,21 +1,9 @@
 import FollowUp from '../models/FollowUp.js';
 
-/**
- * Background Scheduler / Periodic Job Runner
- *
- * Runs periodic maintenance tasks without external broker dependencies:
- * - Marks past-due 'Pending' follow-up tasks as 'Overdue' automatically, even when
- *   patients haven't visited the Follow-ups endpoint yet.
- * - Uses `.unref()` on the interval timer so it never blocks Node.js graceful shutdown
- *   or automated test suite exit.
- */
-
+// Periodic background job to mark past-due Pending follow-ups as Overdue.
+// Uses .unref() timers so it never blocks graceful shutdown or test exits.
 let maintenanceTimer = null;
 
-/**
- * Executes a single pass of follow-up overdue status synchronization.
- * Exported directly so unit & integration tests can verify job behavior deterministically.
- */
 export const runFollowUpMaintenanceJob = async (app) => {
   const todayStr = new Date().toISOString().split('T')[0];
 

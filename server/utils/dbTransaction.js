@@ -1,17 +1,7 @@
 import mongoose from 'mongoose';
 
-/**
- * Executes a multi-document database operation inside a MongoDB transaction
- * when running against a replica set / mongos.
- *
- * Gracefully falls back to non-transactional execution when:
- * - Running in In-Memory Database mode (`useMemoryDb === true`), or
- * - Connected to a standalone MongoDB instance that does not support multi-document
- *   transactions (MongoServerError code 20 / IllegalOperation).
- *
- * @param {boolean} useMemoryDb - Whether the app is currently using the in-memory store
- * @param {Function} workFn - Async callback receiving `(session)` (or `null` in fallback mode)
- */
+// Runs multi-document writes in a MongoDB transaction when on a replica set;
+// falls back to direct execution on standalone MongoDB instances or in-memory mode.
 export const runWithTransaction = async (useMemoryDb, workFn) => {
   if (useMemoryDb || mongoose.connection.readyState !== 1) {
     return workFn(null);

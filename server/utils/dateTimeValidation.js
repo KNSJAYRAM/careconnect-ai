@@ -1,15 +1,6 @@
-/**
- * Server-side Timezone-Aware Appointment Date & Time Validation
- *
- * Uses Asia/Kolkata (IST) as the default timezone when a client timezone is
- * omitted or invalid, ensuring consistent future-slot enforcement across environments.
- */
-
+// Server-side appointment date/time validation using Asia/Kolkata (IST) as default timezone.
 export const DEFAULT_TIMEZONE = 'Asia/Kolkata';
 
-/**
- * Validates an IANA timezone string; returns DEFAULT_TIMEZONE if invalid.
- */
 export const resolveTimeZone = (timeZone) => {
   if (!timeZone || typeof timeZone !== 'string') return DEFAULT_TIMEZONE;
   try {
@@ -20,9 +11,6 @@ export const resolveTimeZone = (timeZone) => {
   }
 };
 
-/**
- * Returns { dateStr: 'YYYY-MM-DD', minutes: 0..1439, timeZone } for `now` in the given timezone.
- */
 export const getNowInTimeZone = (timeZone = DEFAULT_TIMEZONE, now = new Date()) => {
   const safeTz = resolveTimeZone(timeZone);
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -49,9 +37,7 @@ export const getNowInTimeZone = (timeZone = DEFAULT_TIMEZONE, now = new Date()) 
   };
 };
 
-/**
- * Parses "HH:MM AM/PM" or "HH:MM" into minutes since midnight (0..1439).
- */
+// Parses "HH:MM AM/PM" or "HH:MM" into minutes since midnight (0..1439)
 export const parseTimeToMinutes = (timeStr) => {
   if (!timeStr || typeof timeStr !== 'string') return null;
   const trimmed = timeStr.trim();
@@ -78,10 +64,6 @@ export const parseTimeToMinutes = (timeStr) => {
   return null;
 };
 
-/**
- * Validates that an appointment date ('YYYY-MM-DD') and time ('HH:MM AM/PM')
- * are strictly in the future relative to `now` in the resolved timezone.
- */
 export const validateFutureAppointment = (dateStr, timeStr, timeZone = DEFAULT_TIMEZONE, now = new Date()) => {
   if (!dateStr || typeof dateStr !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim())) {
     return { valid: false, message: 'Please provide a valid appointment date (YYYY-MM-DD).' };

@@ -2,16 +2,7 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import User from '../models/User.js';
 
-/**
- * Generate a signed JWT for an authenticated user.
- *
- * Security rules:
- * - In production (NODE_ENV === 'production'), process.env.JWT_SECRET MUST be set.
- *   If missing, an error is thrown to prevent insecure token signing.
- * - In non-production environments (development/testing), falls back to a development secret
- *   only if JWT_SECRET is not provided.
- * - Only the active secret (JWT_SECRET) is used for signing new tokens.
- */
+// Signs new tokens with the active JWT_SECRET only; dev fallback is disabled in production.
 const generateToken = (id) => {
   const secret = process.env.JWT_SECRET || (process.env.NODE_ENV !== 'production' ? 'dev_secret_key' : undefined);
   if (!secret) {

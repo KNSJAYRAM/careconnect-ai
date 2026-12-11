@@ -2,14 +2,7 @@ import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import User from '../models/User.js';
 
-/**
- * JWT Secret Management & Candidate Verification:
- * - Active signing secret: process.env.JWT_SECRET (strictly required in production).
- *   In non-production/testing, a deterministic fallback ensures local tests run out-of-the-box.
- * - Previous secret (JWT_PREVIOUS_SECRET): supported for seamless key rotation, allowing tokens
- *   signed under the previous key to still be verified until expired.
- * - Production check: fails safely and halts request verification if JWT_SECRET is absent in production.
- */
+// Active secret is required in production; optional JWT_PREVIOUS_SECRET supports key rotation.
 const getActiveSecret = () => {
   return process.env.JWT_SECRET || (process.env.NODE_ENV !== 'production' ? 'dev_secret_key' : undefined);
 };
