@@ -7,7 +7,7 @@ import { ToastProvider } from './context/ToastContext';
 import PublicLayout from './layouts/PublicLayout';
 import DashboardLayout from './layouts/DashboardLayout';
 
-// Code-split pages for lightning-fast initial load times
+// Lazy-load page routes to keep initial bundle small
 const LandingPage = lazy(() => import('./pages/LandingPage'));
 const Login = lazy(() => import('./pages/Login'));
 const Register = lazy(() => import('./pages/Register'));
@@ -27,7 +27,6 @@ const SearchResults = lazy(() => import('./pages/SearchResults'));
 const Notifications = lazy(() => import('./pages/Notifications'));
 const Settings = lazy(() => import('./pages/Settings'));
 
-// Ultra-fast lightweight route fallback spinner
 const PageLoadingFallback = () => (
   <div style={{
     minHeight: '60vh',

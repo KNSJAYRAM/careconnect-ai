@@ -13,8 +13,7 @@ import {
   UserCheck, 
   FolderPlus, 
   HelpCircle, 
-  ListChecks, 
-  Layers
+  ListChecks
 } from 'lucide-react';
 
 const LandingPage = () => {

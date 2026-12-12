@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Compass, Sparkles, Send, ShieldAlert, ArrowRight, HelpCircle, FileText, Calendar, AlertCircle } from 'lucide-react';
+import { Compass, Sparkles, Send, AlertCircle } from 'lucide-react';
 import api from '../services/api';
 import DisclaimerBanner from '../components/DisclaimerBanner';
 

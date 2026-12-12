@@ -8,10 +8,8 @@ import {
   PlusCircle, 
   Upload, 
   AlertCircle, 
-  ArrowRight, 
   Sparkles,
-  ChevronRight,
-  ShieldCheck
+  ChevronRight
 } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -19,6 +17,13 @@ import Modal from '../components/Modal';
 import TimePicker from '../components/TimePicker';
 import { useToast } from '../context/ToastContext';
 import { getUserTimeZone, getNowInTimeZone, isFutureDateTime } from '../utils/timeUtils';
+
+const getGreeting = () => {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+};
 
 const Dashboard = () => {
   const { user } = useAuth();
@@ -151,7 +156,7 @@ const Dashboard = () => {
       <div className="page-header">
         <div>
           <h1 style={{ fontSize: '1.8rem', fontWeight: 800, marginBottom: '0.3rem' }}>
-            {(() => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; })()}, {user?.name || dashboardData?.userName || 'User'} 👋
+            {getGreeting()}, {user?.name || dashboardData?.userName || 'User'} 👋
           </h1>
           <p style={{ color: 'var(--text-muted)', fontSize: '1rem' }}>
             Here's an overview of your healthcare information.

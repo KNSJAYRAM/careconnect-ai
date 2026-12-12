@@ -1,10 +1,17 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Lock, Sparkles, Trash2, Save, LogOut, CheckCircle, Shield } from 'lucide-react';
+import { Lock, Sparkles, Trash2, Save, LogOut, Shield } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import Modal from '../components/Modal';
+
+const DEFAULT_PREFERENCES = {
+  appointmentReminders: true,
+  followupAlerts: true,
+  summaryNotifications: true,
+  aiEngine: 'Gemini API (Auto-fallback to Smart Engine)'
+};
 
 const Settings = () => {
   const { user, logout } = useAuth();
@@ -16,23 +23,13 @@ const Settings = () => {
   const [passForm, setPassForm] = useState({ currentPass: '', newPass: '', confirmPass: '' });
   const [updatingPass, setUpdatingPass] = useState(false);
 
-  // Notification & AI Preferences (Persisted in localStorage)
+  // Notification & AI preferences (persisted in localStorage)
   const [preferences, setPreferences] = useState(() => {
     try {
       const saved = localStorage.getItem('careconnect_settings');
-      return saved ? JSON.parse(saved) : {
-        appointmentReminders: true,
-        followupAlerts: true,
-        summaryNotifications: true,
-        aiEngine: 'Gemini API (Auto-fallback to Smart Engine)'
-      };
+      return saved ? JSON.parse(saved) : DEFAULT_PREFERENCES;
     } catch {
-      return {
-        appointmentReminders: true,
-        followupAlerts: true,
-        summaryNotifications: true,
-        aiEngine: 'Gemini API (Auto-fallback to Smart Engine)'
-      };
+      return DEFAULT_PREFERENCES;
     }
   });
 

@@ -1,13 +1,7 @@
 import Appointment from '../models/Appointment.js';
 import FollowUp from '../models/FollowUp.js';
 import MedicalDocument from '../models/MedicalDocument.js';
-
-const safeTimestamp = (dateStr, timeStr = '') => {
-  if (!dateStr) return 0;
-  const combo = timeStr ? `${dateStr} ${timeStr}` : dateStr;
-  const t = new Date(combo).getTime();
-  return isNaN(t) ? 0 : t;
-};
+import { safeTimestamp } from '../utils/queryHelpers.js';
 
 export const getNotifications = async (req, res) => {
   try {

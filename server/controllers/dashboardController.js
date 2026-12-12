@@ -4,13 +4,7 @@ import MedicalDocument from '../models/MedicalDocument.js';
 import FollowUp from '../models/FollowUp.js';
 import TimelineEvent from '../models/TimelineEvent.js';
 import HealthConcern from '../models/HealthConcern.js';
-
-const safeTimestamp = (dateStr, timeStr = '') => {
-  if (!dateStr) return 0;
-  const combo = timeStr ? `${dateStr} ${timeStr}` : dateStr;
-  const t = new Date(combo).getTime();
-  return isNaN(t) ? 0 : t;
-};
+import { safeTimestamp } from '../utils/queryHelpers.js';
 
 export const getDashboardSummary = async (req, res) => {
   try {
@@ -39,7 +33,7 @@ export const getDashboardSummary = async (req, res) => {
       const nextAppointment = userAppointments.find(a => a.status === 'Upcoming') || null;
       const pendingFollowupsCount = userFollowups.filter(f => f.status === 'Pending' || f.status === 'Overdue').length;
 
-      // Aggregate analytics breakdown (mirrors MongoDB $group pipeline in memory mode)
+      // Match MongoDB $group analytics shape in memory mode
       const countBy = (arr, field, defaultVal) => {
         const map = {};
         for (const item of arr) {
@@ -66,7 +60,6 @@ export const getDashboardSummary = async (req, res) => {
       });
     }
 
-    // MongoDB validation
     if (!mongoose.Types.ObjectId.isValid(userId)) {
       return res.status(400).json({ message: 'Invalid user identifier' });
     }

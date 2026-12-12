@@ -56,6 +56,7 @@ const AppointmentPrep = () => {
     topicsToDiscuss: ['Preventative health strategy'],
     relevantDocuments: ['Blood Test Report']
   };
+  const isGeminiGenerated = prep?.source === 'gemini_api' && prep?.isFallback === false;
 
   return (
     <div>
@@ -68,8 +69,8 @@ const AppointmentPrep = () => {
           <span className="badge badge-teal">
             <Sparkles size={13} /> Tailored Checklist
           </span>
-          <span className={`badge ${prep?.source === 'gemini_api' && prep?.isFallback === false ? 'badge-completed' : 'badge-pending'}`}>
-            {prep?.source === 'gemini_api' && prep?.isFallback === false ? 'Gemini AI Generated' : 'Smart Fallback Checklist'}
+          <span className={`badge ${isGeminiGenerated ? 'badge-completed' : 'badge-pending'}`}>
+            {isGeminiGenerated ? 'Gemini AI Generated' : 'Smart Fallback Checklist'}
           </span>
         </div>
       </div>

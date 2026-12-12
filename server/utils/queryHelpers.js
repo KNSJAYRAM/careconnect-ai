@@ -1,4 +1,11 @@
 // Shared filtering, sorting, and grouping helpers for MongoDB and in-memory modes.
+export const safeTimestamp = (dateStr, timeStr = '') => {
+  if (!dateStr) return 0;
+  const combo = timeStr ? `${dateStr} ${timeStr}` : dateStr;
+  const t = new Date(combo).getTime();
+  return isNaN(t) ? 0 : t;
+};
+
 export const groupRecordsByField = (records, groupBy) => {
   const groups = {};
   for (const record of records) {

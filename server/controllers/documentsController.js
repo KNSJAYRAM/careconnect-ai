@@ -111,12 +111,11 @@ export const createDocument = async (req, res) => {
     const docType = validTypes.includes(type) ? type : 'Blood Test';
     const fileUrl = req.file ? `/uploads/${req.file.filename}` : '';
 
-    // If a physical file was uploaded, validate its magic bytes signature to prevent spoofed uploads
+    // Verify file signature bytes to reject spoofed extensions
     if (req.file) {
       const ext = path.extname(req.file.originalname).toLowerCase();
       const isValidSignature = validateFileMagicBytes(req.file.path, ext);
       if (!isValidSignature) {
-        // Clean up invalid file from disk immediately
         if (fs.existsSync(req.file.path)) {
           fs.unlinkSync(req.file.path);
         }
@@ -126,7 +125,6 @@ export const createDocument = async (req, res) => {
       }
     }
 
-    // Generate AI Summary
     const aiSummary = await summarizeDocument({
       name,
       type: docType,

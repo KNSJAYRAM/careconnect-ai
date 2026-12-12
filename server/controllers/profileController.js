@@ -1,5 +1,14 @@
 import User from '../models/User.js';
 
+const toProfileResponse = (user) => ({
+  _id: user._id,
+  name: user.name,
+  email: user.email,
+  dob: user.dob,
+  phone: user.phone,
+  profile: user.profile
+});
+
 export const getProfile = async (req, res) => {
   try {
     const userId = req.user._id;
@@ -8,14 +17,7 @@ export const getProfile = async (req, res) => {
       const db = req.app.locals.inMemoryDb;
       const user = db.users.find(u => String(u._id) === String(userId));
       if (!user) return res.status(404).json({ message: 'Profile not found' });
-      return res.json({
-        _id: user._id,
-        name: user.name,
-        email: user.email,
-        dob: user.dob,
-        phone: user.phone,
-        profile: user.profile
-      });
+      return res.json(toProfileResponse(user));
     }
 
     const user = await User.findById(userId).select('-password');
@@ -54,14 +56,7 @@ export const updateProfile = async (req, res) => {
         relevantNotes: relevantNotes !== undefined ? relevantNotes : (user.profile?.relevantNotes || '')
       };
 
-      return res.json({
-        _id: user._id,
-        name: user.name,
-        email: user.email,
-        dob: user.dob,
-        phone: user.phone,
-        profile: user.profile
-      });
+      return res.json(toProfileResponse(user));
     }
 
     const user = await User.findById(userId);
@@ -79,29 +74,16 @@ export const updateProfile = async (req, res) => {
       bloodGroup: bloodGroup !== undefined ? bloodGroup : (user.profile?.bloodGroup || 'Not specified'),
       allergies: allergies !== undefined ? parseList(allergies) : (user.profile?.allergies || []),
       existingConditions: existingConditions !== undefined ? parseList(existingConditions) : (user.profile?.existingConditions || []),
-      emergencyContact: emergencyContact !== undefined
-        ? {
-            name: emergencyContact?.name ?? existingEc.name ?? '',
-            phone: emergencyContact?.phone ?? existingEc.phone ?? '',
-            relation: emergencyContact?.relation ?? existingEc.relation ?? ''
-          }
-        : {
-            name: existingEc.name ?? '',
-            phone: existingEc.phone ?? '',
-            relation: existingEc.relation ?? ''
-          },
+      emergencyContact: {
+        name: emergencyContact?.name ?? existingEc.name ?? '',
+        phone: emergencyContact?.phone ?? existingEc.phone ?? '',
+        relation: emergencyContact?.relation ?? existingEc.relation ?? ''
+      },
       relevantNotes: relevantNotes !== undefined ? relevantNotes : (user.profile?.relevantNotes || '')
     };
 
     const updatedUser = await user.save();
-    res.json({
-      _id: updatedUser._id,
-      name: updatedUser.name,
-      email: updatedUser.email,
-      dob: updatedUser.dob,
-      phone: updatedUser.phone,
-      profile: updatedUser.profile
-    });
+    res.json(toProfileResponse(updatedUser));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

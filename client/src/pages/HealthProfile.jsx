@@ -4,6 +4,20 @@ import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 
+const getProfileCompleteness = (formData) => {
+  const fields = [
+    formData.name?.trim(),
+    formData.dob?.trim(),
+    formData.phone?.trim(),
+    formData.bloodGroup && formData.bloodGroup !== 'Not specified',
+    formData.allergies?.trim() || formData.existingConditions?.trim(),
+    formData.emergencyContactName?.trim(),
+    formData.emergencyContactPhone?.trim()
+  ];
+  const score = fields.filter(Boolean).length;
+  return Math.round((score / fields.length) * 100);
+};
+
 const HealthProfile = () => {
   const { updateUserState } = useAuth();
   const { addToast } = useToast();
@@ -106,6 +120,8 @@ const HealthProfile = () => {
     );
   }
 
+  const completenessPercent = getProfileCompleteness(formData);
+
   return (
     <div>
       <div className="page-header">
@@ -132,46 +148,30 @@ const HealthProfile = () => {
         </div>
       )}
 
-      {/* Profile Completeness Card */}
-      {(() => {
-        let score = 0;
-        const total = 7;
-        if (formData.name?.trim()) score++;
-        if (formData.dob?.trim()) score++;
-        if (formData.phone?.trim()) score++;
-        if (formData.bloodGroup && formData.bloodGroup !== 'Not specified') score++;
-        if (formData.allergies?.trim() || formData.existingConditions?.trim()) score++;
-        if (formData.emergencyContactName?.trim()) score++;
-        if (formData.emergencyContactPhone?.trim()) score++;
-        const percent = Math.round((score / total) * 100);
-
-        return (
-          <div className="card" style={{ marginBottom: '1.5rem', padding: '1.25rem 1.5rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.6rem' }}>
-              <span style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-main)' }}>
-                Profile Completeness
-              </span>
-              <span style={{ fontSize: '0.875rem', fontWeight: 700, color: percent === 100 ? '#16a34a' : 'var(--color-brand-600)' }}>
-                {percent}% Completed
-              </span>
-            </div>
-            <div style={{ width: '100%', height: '8px', backgroundColor: 'var(--border-color)', borderRadius: '999px', overflow: 'hidden' }}>
-              <div style={{
-                width: `${percent}%`,
-                height: '100%',
-                backgroundColor: percent === 100 ? '#16a34a' : 'var(--color-brand-600)',
-                borderRadius: '999px',
-                transition: 'width 0.4s ease'
-              }} />
-            </div>
-            {percent < 100 && (
-              <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '0.5rem', marginBottom: 0 }}>
-                Complete your health metrics and emergency contacts for personalized consultation preparation.
-              </p>
-            )}
-          </div>
-        );
-      })()}
+      <div className="card" style={{ marginBottom: '1.5rem', padding: '1.25rem 1.5rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.6rem' }}>
+          <span style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-main)' }}>
+            Profile Completeness
+          </span>
+          <span style={{ fontSize: '0.875rem', fontWeight: 700, color: completenessPercent === 100 ? '#16a34a' : 'var(--color-brand-600)' }}>
+            {completenessPercent}% Completed
+          </span>
+        </div>
+        <div style={{ width: '100%', height: '8px', backgroundColor: 'var(--border-color)', borderRadius: '999px', overflow: 'hidden' }}>
+          <div style={{
+            width: `${completenessPercent}%`,
+            height: '100%',
+            backgroundColor: completenessPercent === 100 ? '#16a34a' : 'var(--color-brand-600)',
+            borderRadius: '999px',
+            transition: 'width 0.4s ease'
+          }} />
+        </div>
+        {completenessPercent < 100 && (
+          <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '0.5rem', marginBottom: 0 }}>
+            Complete your health metrics and emergency contacts for personalized consultation preparation.
+          </p>
+        )}
+      </div>
 
       <form onSubmit={handleSubmit}>
         {/* Card 1: Personal Details */}

@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, Sparkles, FileText, CheckCircle2, HelpCircle, BookOpen, AlertCircle, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, Sparkles, FileText, CheckCircle2, HelpCircle, BookOpen, AlertCircle } from 'lucide-react';
 import api from '../services/api';
 import DisclaimerBanner from '../components/DisclaimerBanner';
 
@@ -51,6 +51,7 @@ const DocumentSummary = () => {
   );
 
   const { summary } = doc;
+  const isGeminiGenerated = summary?.source === 'gemini_api' && summary?.isFallback === false;
 
   return (
     <div>
@@ -60,13 +61,13 @@ const DocumentSummary = () => {
         </Link>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           <h1 style={{ fontSize: '1.75rem', fontWeight: 800 }}>
-            {summary?.source === 'gemini_api' && summary?.isFallback === false ? 'AI Document Summary' : 'Structured Document Summary'}
+            {isGeminiGenerated ? 'AI Document Summary' : 'Structured Document Summary'}
           </h1>
           <span className="badge badge-teal">
             <Sparkles size={13} /> {doc.type}
           </span>
-          <span className={`badge ${summary?.source === 'gemini_api' && summary?.isFallback === false ? 'badge-completed' : 'badge-pending'}`}>
-            {summary?.source === 'gemini_api' && summary?.isFallback === false ? 'Gemini AI Generated' : 'Smart Fallback Summary'}
+          <span className={`badge ${isGeminiGenerated ? 'badge-completed' : 'badge-pending'}`}>
+            {isGeminiGenerated ? 'Gemini AI Generated' : 'Smart Fallback Summary'}
           </span>
         </div>
         <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginTop: '0.2rem' }}>

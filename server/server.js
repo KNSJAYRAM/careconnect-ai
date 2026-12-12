@@ -34,9 +34,7 @@ const PORT = process.env.PORT || 5000;
 // Respect reverse-proxy headers (X-Forwarded-For / X-Forwarded-Proto) in production
 app.set('trust proxy', 1);
 
-// Security & Middleware
 app.use(helmet({ contentSecurityPolicy: false }));
-// CORS: allow configured origins or localhost defaults
 const allowedOrigins = process.env.CORS_ORIGIN
   ? process.env.CORS_ORIGIN.split(',').map(o => o.trim())
   : ['http://localhost:5173', 'http://localhost:3000', 'http://127.0.0.1:5173', 'http://127.0.0.1:3000'];
@@ -119,7 +117,7 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
-// Mount Routes
+// Mount API routes
 app.use('/api/auth', authRoutes);
 app.use('/api/profile', profileRoutes);
 app.use('/api/concerns', concernsRoutes);
@@ -131,7 +129,6 @@ app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/notifications', notificationsRoutes);
 
-// Error Handling
 app.use((req, res, next) => {
   res.status(404).json({ message: `API Route Not Found - ${req.originalUrl}` });
 });

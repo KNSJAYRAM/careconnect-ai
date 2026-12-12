@@ -5,18 +5,11 @@ import TimelineEvent from '../models/TimelineEvent.js';
 import { generateAppointmentQuestions } from '../services/aiService.js';
 import { runWithTransaction } from '../utils/dbTransaction.js';
 import { escapeRegex } from '../middleware/sanitizeMiddleware.js';
-import { applyFilterSortGroup, buildMongoSort, groupRecordsByField } from '../utils/queryHelpers.js';
+import { applyFilterSortGroup, buildMongoSort, groupRecordsByField, safeTimestamp } from '../utils/queryHelpers.js';
 import { validateFutureAppointment } from '../utils/dateTimeValidation.js';
 
 const APPT_SORT_FIELDS = ['date', 'providerName', 'specialty', 'status', 'createdAt'];
 const APPT_GROUP_FIELDS = ['status', 'specialty'];
-
-const safeTimestamp = (dateStr, timeStr = '') => {
-  if (!dateStr) return 0;
-  const combo = timeStr ? `${dateStr} ${timeStr}` : dateStr;
-  const t = new Date(combo).getTime();
-  return isNaN(t) ? 0 : t;
-};
 
 export const getAppointments = async (req, res) => {
   try {
